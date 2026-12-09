@@ -70,7 +70,7 @@ public class LayoutMenuOption : ModMenuOption
     {
         if(Type == LayoutType.SETTINGS_LAYOUT)
         {
-            menu.ShowLayout(new SettingsMenuLayout());
+            menu.ShowLayout(new SettingLayout());
         }
         else if(Type == LayoutType.MAP_LAYOUT)
         {

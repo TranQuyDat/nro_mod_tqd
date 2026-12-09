@@ -26,9 +26,30 @@ internal static class MapRouteStore
     private static bool hasPosition;
     private static readonly Queue<MapEdge> pendingConnections = new Queue<MapEdge>();
     private static bool storeHandleRunning;
+    private static bool initialized;
 
     public static bool isStoreMap;
     public static readonly List<MapEdge> Edges = new List<MapEdge>();
+    public static int EdgeRevision { get; private set; }
+
+    public static void Initialize()
+    {
+        if (initialized)
+            return;
+
+        GameEvents.OnSendChat += HandleChat;
+        initialized = true;
+    }
+
+    public static void Shutdown()
+    {
+        SetStoreMap(false);
+        if (!initialized)
+            return;
+
+        GameEvents.OnSendChat -= HandleChat;
+        initialized = false;
+    }
 
     public static void LoadData()
     {
@@ -50,6 +71,7 @@ internal static class MapRouteStore
 
             Edges.Clear();
             Edges.AddRange(connectionIndex.Values);
+            EdgeRevision++;
 
             WriteTextMirrorFromBinary();
             Debug.Log(
@@ -147,28 +169,75 @@ internal static class MapRouteStore
         return true;
     }
 
-    private static bool ShouldSkipStore()
+    private static bool HandleChat(string text)
     {
-        Char me = Char.myCharz();
-        if (me == null)
-            return true;
+        if (string.IsNullOrEmpty(text))
+            return false;
 
-        bool isDead = me.statusMe == Char.A_DEAD || me.cHP <= 0;
-        bool isTeleporting = me.isTeleport;
-        return isDead || isTeleporting;
+        string command = text.Trim();
+        bool toggle = string.Equals(
+            command, "storemap", StringComparison.OrdinalIgnoreCase);
+        bool start = string.Equals(
+            command, "startstoremap", StringComparison.OrdinalIgnoreCase);
+        bool stop = string.Equals(
+            command, "stopstoremap", StringComparison.OrdinalIgnoreCase);
+
+        if (!toggle && !start && !stop)
+            return false;
+
+        SetStoreMap(toggle ? !isStoreMap : start);
+        GameScr.info1.addInfo(
+            isStoreMap ? "Start Store Map" : "Stop Store Map", 0);
+        ChatTextField.gI().isShow = false;
+        return true;
+    }
+
+    private static void SetStoreMap(bool enabled)
+    {
+        if (isStoreMap == enabled)
+            return;
+
+        isStoreMap = enabled;
+        trackedMapId = -1;
+        hasPosition = false;
+        NpcStoreChangeMap.Reset();
+
+        if (enabled)
+        {
+            GameEvents.OnUpdate += Store;
+            GameEvents.OnConfirmMenu += NpcStoreChangeMap.RecordSelection;
+        }
+        else
+        {
+            GameEvents.OnUpdate -= Store;
+            GameEvents.OnConfirmMenu -= NpcStoreChangeMap.RecordSelection;
+        }
     }
 
     public static void Store()
     {
-        if (isStoreMap && !ShouldSkipStore())
+        if (!isStoreMap)
+            return;
+
+        Char character = Char.myCharz();
+        if (character == null)
+        {
+            return;
+        }
+
+        if (character.statusMe == Char.A_DEAD || character.cHP <= 0)
+        {
+            hasPosition = false;
+            NpcStoreChangeMap.Reset();
+        }
+        else
         {
             int currentMapId = TileMap.mapID;
-            if (currentMapId > 0)
+            if (currentMapId >= 0)
             {
                 if (trackedMapId < 0)
                     trackedMapId = currentMapId;
 
-                Char character = Char.myCharz();
                 if (currentMapId != trackedMapId)
                 {
                     MapEdge npcEdge =
@@ -202,12 +271,6 @@ internal static class MapRouteStore
                     hasPosition = true;
                 }
             }
-        }
-        else
-        {
-            trackedMapId = -1;
-            hasPosition = false;
-            NpcStoreChangeMap.Reset();
         }
 
         if (pendingConnections.Count > 0 && !storeHandleRunning &&
@@ -280,6 +343,7 @@ internal static class MapRouteStore
 
         Edges.Clear();
         Edges.AddRange(connectionIndex.Values);
+        EdgeRevision++;
 
         storeHandleRunning = false;
     }

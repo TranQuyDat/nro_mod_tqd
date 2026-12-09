@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HarmonyLib;
 
 internal static class NpcStoreChangeMap
 {
@@ -57,15 +56,5 @@ internal static class NpcStoreChangeMap
         sourceMapId = -1;
         selectedNpcId = -1;
         selectedOptions.Clear();
-    }
-}
-
-[HarmonyPatch(typeof(Service), "confirmMenu", new[] { typeof(short), typeof(sbyte) })]
-internal class Patch_ConfirmMenu
-{
-    [HarmonyPrefix]
-    public static void Prefix(short npcID, sbyte select)
-    {
-        NpcStoreChangeMap.RecordSelection(npcID, select);
     }
 }

@@ -4,18 +4,14 @@ using UnityEngine;
 
 class CharMod
 {
-    private Char myChar ;
-
-    public CharMod()
+    public bool TeleportTo(int x, int y)
     {
-        myChar = Char.myCharz();
-        
-    }
+        Char character = Char.myCharz();
+        if (character == null || ModLoader.Instance == null)
+            return false;
 
-    public void TeleportTo(int x , int y)
-    {
-        if(myChar == null) return;
-        ModLoader.Instance.StartCoroutine(TeleportRoutine(x,y));
+        ModLoader.Instance.StartCoroutine(TeleportRoutine(character, x, y));
+        return true;
     }
 
     public void StopMovement()
@@ -29,12 +25,12 @@ class CharMod
         Service.gI().charMove();    // Báo tọa độ dừng lên server
     }
 
-    IEnumerator TeleportRoutine(int x, int y)
+    IEnumerator TeleportRoutine(Char character, int x, int y)
     {
 
         // 1. Cập nhật tọa độ nhân vật tại client
-        myChar.cx = x;
-        myChar.cy = y;
+        character.cx = x;
+        character.cy = y;
 
         // 2. Gửi gói tin báo vị trí mới lên server
         Service.gI().charMove();
@@ -42,14 +38,14 @@ class CharMod
         
 
         // 3. Ép cập nhật thêm một bước nhỏ (thường lệch 1 đơn vị Y) để server xác nhận trạng thái đứng/rơi
-        myChar.cx = x;
-        myChar.cy = y + 1;
+        character.cx = x;
+        character.cy = y + 1;
         Service.gI().charMove();
         yield return new WaitForSecondsRealtime(0.5f);
 
         // 4. Trả lại đúng tọa độ đích
-        myChar.cx = x;
-        myChar.cy = y;
+        character.cx = x;
+        character.cy = y;
         Service.gI().charMove();
 
     }    
