@@ -52,7 +52,7 @@ Khi BepInEx khởi tạo plugin, `ModLoader.Awake()`:
 - `ModMenuDialog` nhận `OnUpdate` để cập nhật HUD tọa độ, phím X và polling chuột.
 - `WindowManager` nhận `OnUpdate` để xử lý F10.
 - `MapRouteStore.Store` chỉ nhận `OnUpdate` khi đang bật ghi map.
-- `AutoMap.RunStep` chỉ nhận `OnUpdate` khi có tuyến đang chạy.
+- `AutoMap.OnUpdate` chỉ được đăng ký khi có tuyến đang chạy; hàm này kiểm tra map hiện tại, chọn cạnh kế tiếp và gọi `ChangeMap`.
 
 `ModLoader.OnGUI()` chuyển event GUI đến menu và vẽ HUD tọa độ. `ModLoader.IsGameBusy()` trả về bận nếu không có nhân vật, nhân vật khóa phím, game đang loading/wait, `InfoDlg` đang hiện hoặc trạng thái nhân vật là 14.
 
@@ -117,14 +117,14 @@ Map menu không gửi lệnh chat: `MapMenuLayout.SelectMap()` gọi trực ti�
 1. Nếu đang ở map đích, báo đã đến và không đăng ký tuyến mới.
 2. Nếu khác map đích, chạy BFS trên `MapRouteStore.Edges`.
 3. Đồ thị là **có hướng**: mỗi `MapEdge` cho phép đi từ `currentMapId` đến `nextMapId`.
-4. `BuildRoute()` lần theo map cha để tìm cạnh tương ứng rồi đảo danh sách thành thứ tự đi.
-5. Nếu có tuyến, đặt state về `Idle`, đăng ký `RunStep` vào `OnUpdate`; nếu không, báo không tìm thấy đường.
+4. `FindRoute()` lần theo các cạnh BFS để dựng tuyến theo thứ tự di chuyển.
+5. Nếu có tuyến, đăng ký `OnUpdate`; nếu không, báo không tìm thấy đường.
 
-`AutoMap.allEdges` là tham chiếu đến cùng danh sách `MapRouteStore.Edges`, không phải bản sao.
+Khi route có cạnh NPC Calich (`npcId == 28`), `FindCalich()` nhận diện cạnh đó. `HandleCalich()` lần lượt dùng BFS tìm đường tới các map `27`, `28`, `29`; sau khi đến map có Calich, gọi `HandleNpc(28)`.
 
 ### 4.3 State machine thực thi cạnh
 
-`RunStep()` kiểm tra map hiện tại, map đích, map đổi ngoài dự kiến, điều kiện bận khi bắt đầu cạnh mới và thời điểm `nextStepTime`. Thời gian chờ dùng `Time.realtimeSinceStartup`.
+`OnUpdate()` kiểm tra map hiện tại, map đích và lệch route. Nếu map đổi ngoài dự kiến, hàm tìm lại route bằng BFS. `ChangeMap()` xử lý cạnh hiện tại và gọi `Perform()` để tương tác với NPC hoặc waypoint. `Teleport()` chỉ cập nhật tọa độ khi `CheckMapLoadDataAll()` báo map đã tải xong.
 
 **Cạnh waypoint (`type == 0`)**
 
@@ -141,7 +141,7 @@ Map menu không gửi lệnh chat: `MapMenuLayout.SelectMap()` gọi trực ti�
 4. Gửi lần lượt các `selectIndices` bằng `Service.confirmMenu`, cách nhau khoảng 0,45 giây.
 5. Xóa popup/đóng menu NPC và chờ map đổi.
 
-Khi map đổi đúng `expectedMapId`, AutoMap bỏ cạnh đầu và tiếp tục. Nếu sang map khác dự kiến, AutoMap tìm lại tuyến từ map mới. Đến map đích hoặc gặp lỗi không thể tiếp tục thì `Finish()` dừng state machine và gỡ `RunStep`.
+Khi map đổi đúng với cạnh đang chạy, AutoMap tiếp tục cạnh kế tiếp. Nếu sang map khác dự kiến, `OnUpdate()` tìm lại tuyến từ map mới. Đến map đích hoặc gặp lỗi không thể tiếp tục thì AutoMap dừng và gỡ listener `OnUpdate`.
 
 ### 4.4 Giới hạn di chuyển hiện tại
 
@@ -266,23 +266,25 @@ Thứ tự ID được khai báo trong `RegionMapIds`:
 
 | File | Vai trò và luồng chính |
 |---|---|
-| `ModLoader.cs` | Entry point BepInEx. Tạo module, lắp menu, gọi initialize/`PatchAll`, phát update, vẽ HUD, ép game speed và dọn mọi subscription khi plugin dừng. |
-| `GameEvents.cs` | Event bus tĩnh. Lưu delegate, duy trì snapshot subscriber cho từng event, dispatch listener riêng lẻ và log exception. Chứa các event update, NPC confirm, capsule selection, teleport và chat. |
-| `GamePatches.cs` | Tập hợp Harmony patch. Kết nối API game với event bus; xử lý clipboard; điều phối overlay render và pointer capture theo vùng menu. |
-| `ServerStatusIndicator.cs` | Vẽ trạng thái kết nối `Session_ME` ở góc trên phải, độc lập với menu và window manager. |
-| `AutoMap.cs` | Nhận `automap<ID>` hoặc lệnh từ UI, BFS trên cạnh có hướng, giữ tuyến và thực thi waypoint/NPC theo state machine từng frame. |
-| `MapRouteStore.cs` | Quản lý `map_data.bin` và TXT mirror; load/validate binary, theo dõi map/nhân vật khi recording, queue cạnh và ghi an toàn qua file tạm. |
-| `MapEdge.cs` | DTO của một cạnh chuyển map: map nguồn/đích, loại cạnh, waypoint `x/y`, `npcId` và danh sách lựa chọn menu. |
-| `NpcStoreChangeMap.cs` | Gom các lựa chọn NPC trong lúc recording và dựng cạnh NPC sau khi map đổi. |
-| `CharMod.cs` | Helper cập nhật vị trí client và báo `charMove`; `TeleportTo()` gửi tọa độ đích, tọa độ Y lệch 1, rồi đích lần nữa. `StopMovement()` xóa điểm/vận tốc và báo dừng. |
-| `TeleportHandler.cs` | Nhận trạng thái NPC/capsule và điều chỉnh/chặn hiệu ứng `Teleport` của nhân vật hiện tại. |
-| `ModMenuDialog.cs` | Dialog gốc của mod: thanh tùy chọn, panel layout, HUD tọa độ, phím X, debounce toggle, nút `[X]`, bắt hitbox game trong `update()` khi dialog mở và đóng menu khi click bắt đầu/kết thúc ngoài vùng UI. |
-| `ModMenuLayout.cs` | Định nghĩa API layout con, layout Settings mẫu và `MapMenuLayout` với tab, grid, scroll, trạng thái map, click AutoMap. |
-| `ModMenuOption.cs` | Các mục trong thanh menu: `ToggleMenuOption` đổi trạng thái rồi phát `ModCommand`; `LayoutMenuOption` tạo layout Settings/Map. |
-| `Command.cs` | Enum `CmType` và static event `ModCommand.OnCommand` dùng để gửi lệnh từ menu tới `ActionManager`. |
-| `ActionManager.cs` | Subscribe `ModCommand`, tra action theo `CmType` rồi gọi handler. Một số handler hiện chỉ là stub; `AUTO_REVIVE` chưa có mapping trong dictionary. |
-| `WindowManager.cs` | Nghe F10; trên Windows/Wine dùng `user32` để minimize/restore cửa sổ và giảm/tăng target frame rate. Trên nền tảng khác chỉ cảnh báo một lần. |
-| `ModSetting.cs` | Class rỗng hiện tại, chưa tham gia runtime. |
+| `Scripts/Core/ModLoader.cs` | Entry point BepInEx. Tạo module, lắp menu, gọi initialize/`PatchAll`, phát update, vẽ HUD, ép game speed và dọn mọi subscription khi plugin dừng. |
+| `Scripts/Core/GameEvents.cs` | Event bus tĩnh. Lưu delegate, duy trì snapshot subscriber cho từng event, dispatch listener riêng lẻ và log exception. Chứa các event update, NPC confirm, capsule selection, teleport và chat. |
+| `Scripts/Integration/GamePatches.cs` | Tập hợp Harmony patch. Kết nối API game với event bus; xử lý clipboard; điều phối overlay render và pointer capture theo vùng menu. |
+| `Scripts/UI/ServerStatusIndicator.cs` | Vẽ trạng thái kết nối `Session_ME` ở góc trên phải, độc lập với menu và window manager. |
+| `Scripts/Automation/AutoMap.cs` | Nhận `automap<ID>` hoặc lệnh từ UI, BFS trên cạnh có hướng, giữ tuyến và thực thi waypoint/NPC theo state machine từng frame. |
+| `Scripts/Automation/MapRouteStore.cs` | Quản lý `map_data.bin` và TXT mirror; load/validate binary, theo dõi map/nhân vật khi recording, queue cạnh và ghi an toàn qua file tạm. |
+| `Scripts/Automation/MapEdge.cs` | DTO của một cạnh chuyển map: map nguồn/đích, loại cạnh, waypoint `x/y`, `npcId` và danh sách lựa chọn menu. |
+| `Scripts/Automation/NpcStoreChangeMap.cs` | Gom các lựa chọn NPC trong lúc recording và dựng cạnh NPC sau khi map đổi. |
+| `Scripts/Automation/CharMod.cs` | Helper cập nhật vị trí client và báo `charMove`; `TeleportTo()` gửi tọa độ đích, tọa độ Y lệch 1, rồi đích lần nữa. `StopMovement()` xóa điểm/vận tốc và báo dừng. |
+| `Scripts/Automation/TeleportHandler.cs` | Nhận trạng thái NPC/capsule và điều chỉnh/chặn hiệu ứng `Teleport` của nhân vật hiện tại. |
+| `Scripts/UI/ModMenuDialog.cs` | Dialog gốc của mod: thanh tùy chọn, panel layout, HUD tọa độ, phím X, debounce toggle, nút `[X]`, bắt hitbox game trong `update()` khi dialog mở và đóng menu khi click bắt đầu/kết thúc ngoài vùng UI. |
+| `Scripts/UI/Layout/ModMenuLayout.cs` | Định nghĩa API layout con; `MapMenuLayout.cs` triển khai tab, grid, cuộn, trạng thái map và chọn AutoMap; `SettingLayout.cs` chứa layout Settings. |
+| `Scripts/UI/ModMenuOption.cs` | Các mục trong thanh menu: `ToggleMenuOption` đổi trạng thái rồi phát `ModCommand`; `LayoutMenuOption` tạo layout Settings/Map. |
+| `Scripts/Core/Command.cs` | Enum `CmType` và static event `ModCommand.OnCommand` dùng để gửi lệnh từ menu tới `ActionManager`. |
+| `Scripts/Automation/ActionManager.cs` | Subscribe `ModCommand`, tra action theo `CmType` rồi gọi handler. Một số handler hiện chỉ là stub; `AUTO_REVIVE` chưa có mapping trong dictionary. |
+| `Scripts/Integration/WindowManager.cs` | Nghe F10; trên Windows/Wine dùng `user32` để minimize/restore cửa sổ và giảm/tăng target frame rate. Trên nền tảng khác chỉ cảnh báo một lần. |
+| `Scripts/Settings/ModSetting.cs` | Class rỗng hiện tại, chưa tham gia runtime. |
+| `Scripts/UI/Framework/` | Abstraksi UI dasar, drawing helpers, dan base layout UI. |
+| `Scripts/UI/Controls/UiControls.cs` | Reusable controls UI seperti label, tombol, checkbox, toggle, textbox, area box dan combobox. |
 
 ### 8.2 Build, tài liệu và tiện ích
 
@@ -292,10 +294,10 @@ Thứ tự ID được khai báo trong `RegionMapIds`:
 | `README.md` | Tóm tắt project, trạng thái tính năng và lệnh build/cài plugin. |
 | `MOD_FLOW_AND_CLASSES.md` | Tài liệu chi tiết về lifecycle, event, AutoMap, lưu cạnh map và trách nhiệm từng file. |
 | `.gitignore` | Bỏ qua IDE, build output, DLL game/BepInEx, log và archive; giữ quy tắc ngoại lệ `data.bin`. |
-| `keyring_helper.py` | Tiện ích Python độc lập với plugin C#: lưu thông tin tài khoản trong Linux Secret Service qua `secret-tool`, giữ index ID ở `~/.config/DragonBoyMod/account-ids.json` và cung cấp thao tác list/save/load/delete qua socket loopback có token. Không có tham chiếu tới helper này trong mã C# hiện tại. |
+| `Tools/AccountKeyring/keyring_helper.py` | Tiện ích Python độc lập với plugin C#: lưu thông tin tài khoản trong Linux Secret Service qua `secret-tool`, giữ index ID ở `~/.config/DragonBoyMod/account-ids.json` và cung cấp thao tác list/save/load/delete qua socket loopback có token. Không có tham chiếu tới helper này trong mã C# hiện tại. |
 | `Assets/Neon Scouter Saiyan Avatar.png` | Ảnh PNG đang có trong workspace. Hiện không có code/patch nào đọc ảnh này để thay logo game. |
 | `Assets/Neon Scouter Saiyan Avatar.ico` | Icon đang có trong workspace. Hiện không được project hoặc runtime tham chiếu. |
-| `__pycache__/keyring_helper.cpython-314.pyc` | Bytecode Python sinh tự động; không phải source runtime của mod C#. |
+| `Tools/AccountKeyring/__pycache__/keyring_helper.cpython-314.pyc` | Bytecode Python sinh tự động; không phải source runtime của mod C#. |
 | `bin/`, `obj/` | Output/cache sinh từ build .NET, không phải source để chỉnh tay. |
 
 ## 9. Tính năng đang chạy và phần chưa hoàn thiện

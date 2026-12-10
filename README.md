@@ -6,6 +6,16 @@ The Auto Play, Auto Pickup, Auto Revive, and other `ActionManager` actions are n
 
 For the full runtime flow, event wiring, data format, limitations, and per-file responsibilities, see [MOD_FLOW_AND_CLASSES.md](./MOD_FLOW_AND_CLASSES.md).
 
+## Project structure
+
+- `Scripts/Core/`: plugin entry point, event bus, and commands.
+- `Scripts/Automation/`: AutoMap, route storage, movement, and teleport handling.
+- `Scripts/Integration/`: Harmony patches and window integration.
+- `Scripts/UI/`: menu, layouts, reusable controls, and drawing helpers.
+- `Scripts/Settings/`: mod settings.
+- `Tools/AccountKeyring/`: standalone Python account keyring helper.
+- `Assets/`: image and icon assets.
+
 ## Build
 
 ```sh
