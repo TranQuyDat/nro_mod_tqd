@@ -6,7 +6,7 @@ public class AutoMap
 {
     private enum Step { Ready, Acting, WaitingForMap }
 
-    private const int CalichNpcId = 28;
+    private const int CalichNpcId = 38;
     private static readonly int[] CalichMapIds = { 27, 28, 29 };
 
     private readonly List<MapEdge> route = new List<MapEdge>();
@@ -143,7 +143,7 @@ public class AutoMap
         if (!isFindCalich && step == Step.Ready && FindCalich())
             isFindCalich = true;
 
-        if (HandleCalich(mapId))
+        if (isFindCalich && HandleCalich(mapId))
             return;
 
         stepMap(mapId);
@@ -218,6 +218,9 @@ public class AutoMap
                 StopWithError("Không tìm thấy đường từ map " + mapId + ".");
                 return;
             }
+
+            isFindCalich = FindCalich();
+            calichMapIndex = 0;
         }
 
         ChangeMap(0);
@@ -337,9 +340,14 @@ public class AutoMap
             return;
 
         if (!FindRoute(mapId, targetMapId, route))
+        {
             StopWithError("Không tìm thấy đường từ map " + mapId + " đến map " + targetMapId + ".");
-        else
-            ShowInfo("Đã sang map khác dự kiến, đang tìm lại đường đi.");
+            return;
+        }
+
+        isFindCalich = FindCalich();
+        calichMapIndex = 0;
+        ShowInfo("Đã sang map khác dự kiến, đang tìm lại đường đi.");
     }
 
     private bool FindRoute(int startMapId, int destinationMapId, List<MapEdge> result)
@@ -348,33 +356,43 @@ public class AutoMap
         if (startMapId == destinationMapId)
             return true;
 
-        Queue<int> queue = new Queue<int>();
-        HashSet<int> visited = new HashSet<int> { startMapId };
-        Dictionary<int, MapEdge> parents = new Dictionary<int, MapEdge>();
-        queue.Enqueue(startMapId);
-
-        while (queue.Count > 0 && !visited.Contains(destinationMapId))
+        for (int pass = 0; pass < 2; pass++)
         {
-            int mapId = queue.Dequeue();
-            foreach (MapEdge edge in MapRouteStore.Edges)
+            Queue<int> queue = new Queue<int>();
+            HashSet<int> visited = new HashSet<int> { startMapId };
+            Dictionary<int, MapEdge> parents = new Dictionary<int, MapEdge>();
+            queue.Enqueue(startMapId);
+
+            while (queue.Count > 0 && !visited.Contains(destinationMapId))
             {
-                if (edge.currentMapId != mapId || !visited.Add(edge.nextMapId))
-                    continue;
-                parents[edge.nextMapId] = edge;
-                queue.Enqueue(edge.nextMapId);
-            }
-        }
-        if (!visited.Contains(destinationMapId))
-            return false;
+                int mapId = queue.Dequeue();
+                foreach (MapEdge edge in MapRouteStore.Edges)
+                {
+                    if (pass == 0 && edge.type == 1 && edge.npcId == CalichNpcId)
+                        continue;
+                    if (edge.currentMapId != mapId || !visited.Add(edge.nextMapId))
+                        continue;
 
-        for (int mapId = destinationMapId; mapId != startMapId;)
-        {
-            MapEdge edge = parents[mapId];
-            result.Add(edge);
-            mapId = edge.currentMapId;
+                    parents[edge.nextMapId] = edge;
+                    queue.Enqueue(edge.nextMapId);
+                }
+            }
+
+            if (!visited.Contains(destinationMapId))
+                continue;
+
+            for (int mapId = destinationMapId; mapId != startMapId;)
+            {
+                MapEdge edge = parents[mapId];
+                result.Add(edge);
+                mapId = edge.currentMapId;
+            }
+
+            result.Reverse();
+            return true;
         }
-        result.Reverse();
-        return true;
+
+        return false;
     }
 
     private bool Teleport(int x, int y)

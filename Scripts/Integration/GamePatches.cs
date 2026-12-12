@@ -1,7 +1,39 @@
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+
+[HarmonyPatch(typeof(Session_ME), "sendMessage", new[] { typeof(Message) })]
+internal static class SessionSendPatch
+{
+    [ThreadStatic]
+    private static bool _bypassDispatcher;
+
+    [HarmonyPrefix]
+    private static bool Prefix(Message __0)
+    {
+        if (_bypassDispatcher)
+            return true;
+
+        PacketDispatcher.gI().Submit(__0);
+        return false;
+    }
+
+    internal static void SendOriginal(Message msg)
+    {
+        bool previousBypass = _bypassDispatcher;
+        _bypassDispatcher = true;
+        try
+        {
+            Session_ME.gI().sendMessage(msg);
+        }
+        finally
+        {
+            _bypassDispatcher = previousBypass;
+        }
+    }
+}
 
 [HarmonyPatch(typeof(Service), "confirmMenu", new[] { typeof(short), typeof(sbyte) })]
 internal static class ConfirmMenuPatch
@@ -114,23 +146,25 @@ internal static class ModMenuOverlayPatch
     }
 
     [HarmonyPostfix]
-    private static void Postfix(object[] __args)
+    private static void Postfix(mGraphics __0)
     {
-        if (__args == null)
+        if (__0 == null)
             return;
 
-        foreach (object argument in __args)
-        {
-            mGraphics graphics = argument as mGraphics;
-            if (graphics == null)
-                continue;
+        if (ModMenuDialog.IsOpen)
+            ModMenuDialog.DrawOverlay(__0);
 
-            if (ModMenuDialog.IsOpen)
-                ModMenuDialog.DrawOverlay(graphics);
+        StatusMod.DrawServer(__0);
+    }
+}
 
-            ServerStatusIndicator.Draw(graphics);
-            return;
-        }
+[HarmonyPatch(typeof(GameScr), "paint", new[] { typeof(mGraphics) })]
+internal static class StatusModPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(mGraphics __0)
+    {
+        StatusMod.Draw(__0);
     }
 }
 

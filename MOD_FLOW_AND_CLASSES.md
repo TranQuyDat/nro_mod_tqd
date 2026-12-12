@@ -87,7 +87,9 @@ Khi BepInEx khởi tạo plugin, `ModLoader.Awake()`:
 | `TeleportPatch` | `Teleport.addTeleport(Teleport)` | Chuyển quyết định đến `RaiseTeleport`; trả kết quả để cho phép/chặn hàm gốc. |
 | `ClipboardPatch` | `TField.keyPressed(int)` | Với ô nhập đang focus, Ctrl+C sao chép và Ctrl+V dán qua Unity clipboard; các phím/trường hợp khác chạy hàm gốc. |
 | `SendChatPatch` | `Service.chat(string)` | Chặn gửi chat gốc khi một listener đã xử lý nội dung như `automap...` hoặc `storemap`. |
-| `ModMenuOverlayPatch` | `GameCanvas.paint(mGraphics)` | Vẽ menu mod nếu đang mở, sau đó vẽ trạng thái kết nối ở góc trên phải. |
+| `SessionSendPatch` | `Session_ME.sendMessage(Message)` | Đưa mọi gói tin vào `PacketDispatcher`; gói đã được dispatch mới gọi lại luồng gửi gốc. |
+| `ModMenuOverlayPatch` | `GameCanvas.paint(mGraphics)` | Vẽ menu mod nếu đang mở và trạng thái kết nối tại màn hình đăng nhập/server list. |
+| `StatusModPatch` | `GameScr.paint(mGraphics)` | Vẽ thông tin FPS và map trong game sau khi `GameScr` vẽ xong. |
 | `ModMenuInputPatch` | `GameScr.updateKey()` | Chặn hàm game ở frame click trong menu hoặc hitbox xanh; xóa toàn bộ pointer event để game và dialog khác không nhận click đó. Click ngoài vùng menu tiếp tục chạy hàm gốc. |
 
 Trong assembly game đang được dùng, `updateKey()` gọi helper `updateKeyTouchControl()`, nơi có hitbox `(0, 0, 60, 50)`. Prefix không chặn toàn bộ hàm khi menu đang mở và không chặn các nút game ở vùng khác.
@@ -115,12 +117,12 @@ Map menu không gửi lệnh chat: `MapMenuLayout.SelectMap()` gọi trực ti�
 `AutoMap.AutoMapTo()` dừng tuyến cũ, đặt map đích rồi:
 
 1. Nếu đang ở map đích, báo đã đến và không đăng ký tuyến mới.
-2. Nếu khác map đích, chạy BFS trên `MapRouteStore.Edges`.
+2. Nếu khác map đích, `FindRoute()` ưu tiên BFS trên các cạnh không dùng NPC Calich; chỉ xét cạnh đó nếu không tìm được đường khác.
 3. Đồ thị là **có hướng**: mỗi `MapEdge` cho phép đi từ `currentMapId` đến `nextMapId`.
 4. `FindRoute()` lần theo các cạnh BFS để dựng tuyến theo thứ tự di chuyển.
 5. Nếu có tuyến, đăng ký `OnUpdate`; nếu không, báo không tìm thấy đường.
 
-Khi route có cạnh NPC Calich (`npcId == 28`), `FindCalich()` nhận diện cạnh đó. `HandleCalich()` lần lượt dùng BFS tìm đường tới các map `27`, `28`, `29`; sau khi đến map có Calich, gọi `HandleNpc(28)`.
+Khi route có cạnh NPC Calich (`npcId == 38`), `FindCalich()` nhận diện cạnh đó. `HandleCalich()` lần lượt dùng BFS tìm đường tới các map `27`, `28`, `29`; sau khi đến map có Calich, gọi `HandleNpc(38)`.
 
 ### 4.3 State machine thực thi cạnh
 
@@ -269,7 +271,7 @@ Thứ tự ID được khai báo trong `RegionMapIds`:
 | `Scripts/Core/ModLoader.cs` | Entry point BepInEx. Tạo module, lắp menu, gọi initialize/`PatchAll`, phát update, vẽ HUD, ép game speed và dọn mọi subscription khi plugin dừng. |
 | `Scripts/Core/GameEvents.cs` | Event bus tĩnh. Lưu delegate, duy trì snapshot subscriber cho từng event, dispatch listener riêng lẻ và log exception. Chứa các event update, NPC confirm, capsule selection, teleport và chat. |
 | `Scripts/Integration/GamePatches.cs` | Tập hợp Harmony patch. Kết nối API game với event bus; xử lý clipboard; điều phối overlay render và pointer capture theo vùng menu. |
-| `Scripts/UI/ServerStatusIndicator.cs` | Vẽ trạng thái kết nối `Session_ME` ở góc trên phải, độc lập với menu và window manager. |
+| `Scripts/StatusMod.cs` | Vẽ trạng thái kết nối `Session_ME` ở góc trên phải, độc lập với menu và window manager. |
 | `Scripts/Automation/AutoMap.cs` | Nhận `automap<ID>` hoặc lệnh từ UI, BFS trên cạnh có hướng, giữ tuyến và thực thi waypoint/NPC theo state machine từng frame. |
 | `Scripts/Automation/MapRouteStore.cs` | Quản lý `map_data.bin` và TXT mirror; load/validate binary, theo dõi map/nhân vật khi recording, queue cạnh và ghi an toàn qua file tạm. |
 | `Scripts/Automation/MapEdge.cs` | DTO của một cạnh chuyển map: map nguồn/đích, loại cạnh, waypoint `x/y`, `npcId` và danh sách lựa chọn menu. |
@@ -280,6 +282,7 @@ Thứ tự ID được khai báo trong `RegionMapIds`:
 | `Scripts/UI/Layout/ModMenuLayout.cs` | Định nghĩa API layout con; `MapMenuLayout.cs` triển khai tab, grid, cuộn, trạng thái map và chọn AutoMap; `SettingLayout.cs` chứa layout Settings. |
 | `Scripts/UI/ModMenuOption.cs` | Các mục trong thanh menu: `ToggleMenuOption` đổi trạng thái rồi phát `ModCommand`; `LayoutMenuOption` tạo layout Settings/Map. |
 | `Scripts/Core/Command.cs` | Enum `CmType` và static event `ModCommand.OnCommand` dùng để gửi lệnh từ menu tới `ActionManager`. |
+| `Scripts/Networking/PacketDispatcher.cs` | Xếp hàng gói tin, coalesce command được cấu hình, gửi Immediate và giữ thứ tự gói mặc định theo nhịp cấu hình. |
 | `Scripts/Automation/ActionManager.cs` | Subscribe `ModCommand`, tra action theo `CmType` rồi gọi handler. Một số handler hiện chỉ là stub; `AUTO_REVIVE` chưa có mapping trong dictionary. |
 | `Scripts/Integration/WindowManager.cs` | Nghe F10; trên Windows/Wine dùng `user32` để minimize/restore cửa sổ và giảm/tăng target frame rate. Trên nền tảng khác chỉ cảnh báo một lần. |
 | `Scripts/Settings/ModSetting.cs` | Class rỗng hiện tại, chưa tham gia runtime. |

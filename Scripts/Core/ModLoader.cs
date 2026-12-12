@@ -20,8 +20,6 @@ class ModLoader : BaseUnityPlugin
     private void Awake()
     {
         Instance = this;
-        Application.runInBackground = true;
-        Application.targetFrameRate = 60;
 
         charMod = new CharMod();
         autoMap = new AutoMap();
@@ -43,6 +41,9 @@ class ModLoader : BaseUnityPlugin
         menu.Initialize();
         actionManager.Init();
 
+        PacketDispatcher dispatcher = PacketDispatcher.gI();
+        dispatcher.RawSend = SessionSendPatch.SendOriginal;
+
         harmony = new Harmony("com.dragonboy.mod");
         harmony.PatchAll();
         SetGameSpeed(2f);
@@ -63,6 +64,8 @@ class ModLoader : BaseUnityPlugin
         {
             Debug.LogError("[ModLoader] Update dispatch failed: " + exception);
         }
+
+        PacketDispatcher.gI().Tick();
     }
 
     private void LateUpdate()
@@ -118,6 +121,10 @@ class ModLoader : BaseUnityPlugin
             actionManager.Dispose();
         if (harmony != null)
             harmony.UnpatchSelf();
+
+        PacketDispatcher dispatcher = PacketDispatcher.gI();
+        dispatcher.Clear();
+        dispatcher.RawSend = null;
 
         if (Instance == this)
             Instance = null;
