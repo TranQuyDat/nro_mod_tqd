@@ -44,19 +44,16 @@ internal sealed class TeleportHandler
             return true;
         }
 
-        character.isTeleport = false;
         if (!teleport.isDown)
         {
             if (isNpcTransfer)
                 Service.gI().requestChangeMap();
-
-            return false;
+        }
+        else
+        {
+            isNpcTransfer = false;
         }
 
-        character.statusMe = Char.A_STAND;
-        character.cy = teleport.y2;
-        Service.gI().charMove();
-        isNpcTransfer = false;
-        return false;
+        return true;
     }
 }

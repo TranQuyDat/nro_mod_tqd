@@ -11,30 +11,32 @@ public sealed class MapMenuLayout : ModMenuLayout
     private const int CellGapY = 12;
     private const int ScrollBarWidth = 8;
     private const int KnownMapCount = 111;
+    private const int SelectedRegionColor = 0x426B91;
+    private const int NormalRegionColor = 0x343942;
 
     private static readonly string[] RegionNames =
     {
-        "Trái Đất", "Namếc", "Xayda", "Fide", "Tương Lai", "Cold", "Khác"
+        "td", "xd", "nm", "fz", "tl", "cold", "khác"
     };
 
     private static readonly int[][] RegionMapIds =
     {
-        // Trái Đất
+        // td
         new[] { 21, 0, 1, 2, 3, 4, 5, 6, 47, 46, 45, 48, 49, 50, 24,
             42, 27, 28, 29, 30, 39 },
-        // Namếc
-        new[] { 22, 7, 8, 9, 10, 11, 12, 13, 31, 32, 33, 34, 25, 43, 40 },
-        // Xayda
+        // xd
         new[] { 23, 14, 15, 16, 17, 18, 20, 19, 35, 36, 37, 38, 26, 44,
             52, 41 },
-        // Fide
+        // nm
+        new[] { 22, 7, 8, 9, 10, 11, 12, 13, 31, 32, 33, 34, 25, 43, 40 },
+        // fz
         new[] { 68, 69, 70, 71, 72, 64, 65, 63, 66, 67, 73, 74, 75, 76,
             77, 78, 81, 82, 83, 79, 80 },
-        // Tương Lai
+        // tl
         new[] { 102, 92, 93, 94, 96, 97, 98, 99, 100, 103, 104, 95, 101 },
-        // Cold
+        // cold
         new[] { 105, 106, 107, 108, 109, 110 },
-        // Khác (thêm mapID của Siêu thị vào đây, ví dụ: new[] { 84, ... })
+        // khác (thêm mapID của Siêu thị vào đây, ví dụ: new[] { 84, ... })
         new[] { 84 }
     };
     private static readonly int[] OtherPriorityMapIds =
@@ -130,7 +132,10 @@ public sealed class MapMenuLayout : ModMenuLayout
                 X = x,
                 Y = 0,
                 Width = Math.max(1, width),
-                Height = TabHeight
+                Height = TabHeight,
+                NormalColor = regionIndex == selectedRegionIndex
+                    ? SelectedRegionColor
+                    : NormalRegionColor
             };
             regionButtons.Add(button);
             tabs.Add(button);
@@ -139,9 +144,7 @@ public sealed class MapMenuLayout : ModMenuLayout
 
     private string GetRegionLabel(int regionIndex)
     {
-        return regionIndex == selectedRegionIndex
-            ? "* " + RegionNames[regionIndex]
-            : RegionNames[regionIndex];
+        return RegionNames[regionIndex];
     }
 
     private void SelectRegion(int regionIndex)
@@ -155,7 +158,11 @@ public sealed class MapMenuLayout : ModMenuLayout
         selectedRegionIndex = regionIndex;
         mapList.ScrollY = 0f;
         for (int i = 0; i < regionButtons.Count; i++)
-            regionButtons[i].Text = GetRegionLabel(i);
+        {
+            regionButtons[i].NormalColor = i == selectedRegionIndex
+                ? SelectedRegionColor
+                : NormalRegionColor;
+        }
         BuildMapButtons();
     }
 

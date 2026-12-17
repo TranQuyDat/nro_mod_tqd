@@ -122,7 +122,7 @@ Map menu không gửi lệnh chat: `MapMenuLayout.SelectMap()` gọi trực ti�
 4. `FindRoute()` lần theo các cạnh BFS để dựng tuyến theo thứ tự di chuyển.
 5. Nếu có tuyến, đăng ký `OnUpdate`; nếu không, báo không tìm thấy đường.
 
-Khi route có cạnh NPC Calich (`npcId == 38`), `FindCalich()` nhận diện cạnh đó. `HandleCalich()` lần lượt dùng BFS tìm đường tới các map `27`, `28`, `29`; sau khi đến map có Calich, gọi `HandleNpc(38)`.
+Khi cạnh kế tiếp là NPC Calich (`npcId == 38`), `CalichHandler` giữ route chính, tìm NPC qua các map `27`, `28`, `29`, khôi phục cạnh NPC 38 để thực hiện; sau khi map đổi, AutoMap tiếp tục route đã tạm dừng.
 
 ### 4.3 State machine thực thi cạnh
 
@@ -242,11 +242,11 @@ Menu có ba thao tác đóng/mở thông thường:
 
 `MapMenuLayout`:
 
-- Có sáu tab: Trái Đất, Namếc, Xayda, Fide, Tương Lai, Cold/Khác.
+- Có bảy tab khu vực: `td`, `xd`, `nm`, `fz`, `tl`, `cold`, `khác`.
 - Grid ba cột; nút cao 40px, gap ngang/dọc 12px. ID nhỏ nằm góc trái trên, tên map căn giữa và tự xuống dòng/đổi font để vừa nút; không vẽ dòng chữ trạng thái hoàn thành trên nút.
 - Có thể bắt đầu kéo ở bất kỳ vị trí nào trong vùng danh sách, kể cả khe giữa các nút; kéo thumb scrollbar cũng cuộn danh sách.
 - Wheel hoạt động trên danh sách và scrollbar; kéo từ 6px trở lên không được tính là click map.
-- Đổi tab sẽ reset `scrollY`.
+- Đổi tab sẽ reset `scrollY`; tab đang chọn được tô màu riêng, không thêm dấu `*`.
 - Tên hiển thị lấy theo ID từ `TileMap.mapNames`; thiếu tên thì dùng `Map <id>`.
 - Nút map hiển thị `(id) tên`; màu nền phân biệt map đã có cạnh với map chưa có cạnh. Hover/press đổi màu, click có âm thanh và hiệu ứng nhấn khoảng 0,15 giây.
 - Map được xem là đã có dữ liệu nếu xuất hiện ở đầu hoặc cuối ít nhất một cạnh trong `MapRouteStore.Edges`.
@@ -255,12 +255,12 @@ Menu có ba thao tác đóng/mở thông thường:
 
 Thứ tự ID được khai báo trong `RegionMapIds`:
 
-- Trái Đất: `21, 0, 1, 2, 3, 4, 5, 6, 47, 46, 45, 48, 49, 50, 24, 42, 27, 28, 29, 30, 39`.
-- Namếc: `22, 7, 8, 9, 10, 11, 12, 13, 31, 32, 33, 34, 25, 43, 40`.
-- Xayda: `23, 14, 15, 16, 17, 18, 20, 19, 35, 36, 37, 38, 26, 44, 52, 41`.
-- Fide: `68, 69, 70, 71, 72, 64, 65, 63, 66, 67, 73, 74, 75, 76, 77, 78, 81, 82, 83, 79, 80`.
-- Tương Lai: `102, 92, 93, 94, 96, 97, 98, 99, 100, 103, 104, 95, 101`.
-- Cold/Khác ưu tiên `105–110`, `53–62`, `84–91`, sau đó thêm ID còn lại từ `0` đến số map hiện có. Vì danh sách này dựa trên `TileMap.mapNames`, map mới có thể hiện ở Cold/Khác mà không cần thêm vào các mảng cố định.
+- td: `21, 0, 1, 2, 3, 4, 5, 6, 47, 46, 45, 48, 49, 50, 24, 42, 27, 28, 29, 30, 39`.
+- xd: `23, 14, 15, 16, 17, 18, 20, 19, 35, 36, 37, 38, 26, 44, 52, 41`.
+- nm: `22, 7, 8, 9, 10, 11, 12, 13, 31, 32, 33, 34, 25, 43, 40`.
+- fz: `68, 69, 70, 71, 72, 64, 65, 63, 66, 67, 73, 74, 75, 76, 77, 78, 81, 82, 83, 79, 80`.
+- tl: `102, 92, 93, 94, 96, 97, 98, 99, 100, 103, 104, 95, 101`.
+- cold/khác ưu tiên `105–110`, `53–62`, `84–91`, sau đó thêm ID còn lại từ `0` đến số map hiện có. Vì danh sách này dựa trên `TileMap.mapNames`, map mới có thể hiện ở Cold/Khác mà không cần thêm vào các mảng cố định.
 
 ## 8. Danh mục từng file
 
@@ -273,6 +273,7 @@ Thứ tự ID được khai báo trong `RegionMapIds`:
 | `Scripts/Integration/GamePatches.cs` | Tập hợp Harmony patch. Kết nối API game với event bus; xử lý clipboard; điều phối overlay render và pointer capture theo vùng menu. |
 | `Scripts/StatusMod.cs` | Vẽ trạng thái kết nối `Session_ME` ở góc trên phải, độc lập với menu và window manager. |
 | `Scripts/Automation/AutoMap.cs` | Nhận `automap<ID>` hoặc lệnh từ UI, BFS trên cạnh có hướng, giữ tuyến và thực thi waypoint/NPC theo state machine từng frame. |
+| `Scripts/Automation/CalichHandler.cs` | Tạm giữ route chính khi gặp cạnh NPC 38, dò NPC qua các map Calich rồi trả cạnh đó cho AutoMap xử lý trước khi tiếp tục route. |
 | `Scripts/Automation/MapRouteStore.cs` | Quản lý `map_data.bin` và TXT mirror; load/validate binary, theo dõi map/nhân vật khi recording, queue cạnh và ghi an toàn qua file tạm. |
 | `Scripts/Automation/MapEdge.cs` | DTO của một cạnh chuyển map: map nguồn/đích, loại cạnh, waypoint `x/y`, `npcId` và danh sách lựa chọn menu. |
 | `Scripts/Automation/NpcStoreChangeMap.cs` | Gom các lựa chọn NPC trong lúc recording và dựng cạnh NPC sau khi map đổi. |
@@ -282,7 +283,7 @@ Thứ tự ID được khai báo trong `RegionMapIds`:
 | `Scripts/UI/Layout/ModMenuLayout.cs` | Định nghĩa API layout con; `MapMenuLayout.cs` triển khai tab, grid, cuộn, trạng thái map và chọn AutoMap; `SettingLayout.cs` chứa layout Settings. |
 | `Scripts/UI/ModMenuOption.cs` | Các mục trong thanh menu: `ToggleMenuOption` đổi trạng thái rồi phát `ModCommand`; `LayoutMenuOption` tạo layout Settings/Map. |
 | `Scripts/Core/Command.cs` | Enum `CmType` và static event `ModCommand.OnCommand` dùng để gửi lệnh từ menu tới `ActionManager`. |
-| `Scripts/Networking/PacketDispatcher.cs` | Xếp hàng gói tin, coalesce command được cấu hình, gửi Immediate và giữ thứ tự gói mặc định theo nhịp cấu hình. |
+| `Scripts/Networking/PacketDispatcher.cs` | Điều phối mọi gói tin; gửi ngay command chưa cấu hình, coalesce command được chỉ định và xếp hàng tuần tự trong ordered scope. |
 | `Scripts/Automation/ActionManager.cs` | Subscribe `ModCommand`, tra action theo `CmType` rồi gọi handler. Một số handler hiện chỉ là stub; `AUTO_REVIVE` chưa có mapping trong dictionary. |
 | `Scripts/Integration/WindowManager.cs` | Nghe F10; trên Windows/Wine dùng `user32` để minimize/restore cửa sổ và giảm/tăng target frame rate. Trên nền tảng khác chỉ cảnh báo một lần. |
 | `Scripts/Settings/ModSetting.cs` | Class rỗng hiện tại, chưa tham gia runtime. |

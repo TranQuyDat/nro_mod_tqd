@@ -6,20 +6,16 @@ public class AutoMap
 {
     private enum Step { Ready, Acting, WaitingForMap }
 
-    private const int CalichNpcId = 38;
-    private static readonly int[] CalichMapIds = { 27, 28, 29 };
-
     private readonly List<MapEdge> route = new List<MapEdge>();
+    private readonly CalichHandler calichHandler = new CalichHandler();
     private CharMod charMod;
     private Step step;
     private int targetMapId;
     private int activeMapId;
-    private int calichMapIndex;
     private int npcOptionIndex;
     private float nextActionTime;
     private bool initialized;
     private bool running;
-    private bool isFindCalich;
 
     internal void Initialize(CharMod characterMod)
     {
@@ -71,14 +67,46 @@ public class AutoMap
 
     public void StopAutoMap()
     {
-        if (running)
+        bool wasRunning = running;
+        if (wasRunning)
+        {
             GameEvents.OnUpdate -= OnUpdate;
+            Char.isLockKey = false;
+            GameScr gameScreen = GameScr.gI();
+            if (gameScreen != null)
+                gameScreen.isLockKey = false;
+            if (charMod != null)
+                charMod.StopMovement();
+
+            if (GameCanvas.menu != null)
+                GameCanvas.menu.showMenu = false;
+            ChatPopup.currChatPopup = null;
+            ChatPopup.serverChatPopUp = null;
+            InfoDlg.hide();
+            if (GameCanvas.currentDialog != null)
+                GameCanvas.endDlg();
+            GameCanvas.clearAllPointerEvent();
+
+            Char character = Char.myCharz();
+            if (character != null)
+            {
+                character.isTeleport = false;
+                character.isHide = false;
+                character.statusMe = Char.A_STAND;
+
+                GameScr.cmtoX = character.cx - GameScr.gW2;
+                GameScr.cmtoY = character.cy - GameScr.gH23;
+                GameScr.cmx = GameScr.cmtoX;
+                GameScr.cmy = GameScr.cmtoY;
+                GameScr.cmvx = 0;
+                GameScr.cmvy = 0;
+            }
+        }
 
         running = false;
         route.Clear();
         step = Step.Ready;
-        isFindCalich = false;
-        calichMapIndex = 0;
+        calichHandler.Reset();
         npcOptionIndex = 0;
         nextActionTime = 0f;
     }
@@ -124,11 +152,23 @@ public class AutoMap
             step = Step.Ready;
             nextActionTime = 0f;
             npcOptionIndex = 0;
-            wrongRoute(expectedNextMapId);
+            if (calichHandler.IsActive)
+            {
+                if (mapId != expectedNextMapId)
+                    route.Clear();
+            }
+            else
+            {
+                wrongRoute(expectedNextMapId);
+            }
             return;
         }
 
-        if (mapId == targetMapId && !isFindCalich && route.Count == 0)
+        Char character = Char.myCharz();
+        if (character != null && character.isTeleport)
+            return;
+
+        if (mapId == targetMapId && !calichHandler.IsActive && route.Count == 0)
         {
             StopAutoMap();
             ShowInfo("Đã đến map đích!");
@@ -140,58 +180,18 @@ public class AutoMap
         if (step == Step.Ready && ModLoader.IsGameBusy())
             return;
 
-        if (!isFindCalich && step == Step.Ready && FindCalich())
-            isFindCalich = true;
-
-        if (isFindCalich && HandleCalich(mapId))
+        if (calichHandler.Process(
+            route,
+            mapId,
+            FindRoute,
+            () => StopWithError("Không tìm thấy NPC Calich!")))
+        {
+            if (running && calichHandler.IsActive && route.Count > 0)
+                stepMap(mapId);
             return;
+        }
 
         stepMap(mapId);
-    }
-
-    private bool FindCalich()
-    {
-        for (int i = 0; i < route.Count; i++)
-        {
-            if (route[i].type == 1 && route[i].npcId == CalichNpcId)
-                return true;
-        }
-        return false;
-    }
-
-    private bool HandleCalich(int mapId)
-    {
-        if (!isFindCalich)
-            return false;
-
-        if (GameScr.findNPCInMap((short)CalichNpcId) != null)
-        {
-            isFindCalich = false;
-            calichMapIndex = 0;
-            HandleNpc(CalichNpcId);
-            return true;
-        }
-
-        if (step != Step.Ready)
-            return false;
-
-        while (calichMapIndex < CalichMapIds.Length)
-        {
-            int candidateMapId = CalichMapIds[calichMapIndex++];
-            if (candidateMapId == mapId)
-                continue;
-
-            List<MapEdge> path = new List<MapEdge>();
-            if (FindRoute(mapId, candidateMapId, path))
-            {
-                route.Clear();
-                route.AddRange(path);
-                return false;
-            }
-        }
-
-        StopWithError("Không tìm thấy NPC Calich!");
-        return true;
     }
 
     private void stepMap(int mapId)
@@ -213,14 +213,17 @@ public class AutoMap
 
         if (route[0].currentMapId != mapId)
         {
+            if (calichHandler.IsActive)
+            {
+                route.Clear();
+                return;
+            }
+
             if (!FindRoute(mapId, targetMapId, route))
             {
                 StopWithError("Không tìm thấy đường từ map " + mapId + ".");
                 return;
             }
-
-            isFindCalich = FindCalich();
-            calichMapIndex = 0;
         }
 
         ChangeMap(0);
@@ -255,8 +258,11 @@ public class AutoMap
             nextActionTime = Time.realtimeSinceStartup + 1f;
             return;
         }
-        if (step == Step.WaitingForMap || Time.realtimeSinceStartup < nextActionTime)
+        if (Time.realtimeSinceStartup < nextActionTime)
             return;
+
+        if (step == Step.WaitingForMap)
+            step = Step.Acting;
 
         long dx = (long)character.cx - targetX;
         long dy = (long)character.cy - y;
@@ -345,8 +351,6 @@ public class AutoMap
             return;
         }
 
-        isFindCalich = FindCalich();
-        calichMapIndex = 0;
         ShowInfo("Đã sang map khác dự kiến, đang tìm lại đường đi.");
     }
 
@@ -368,7 +372,7 @@ public class AutoMap
                 int mapId = queue.Dequeue();
                 foreach (MapEdge edge in MapRouteStore.Edges)
                 {
-                    if (pass == 0 && edge.type == 1 && edge.npcId == CalichNpcId)
+                    if (pass == 0 && CalichHandler.IsCalichEdge(edge))
                         continue;
                     if (edge.currentMapId != mapId || !visited.Add(edge.nextMapId))
                         continue;
