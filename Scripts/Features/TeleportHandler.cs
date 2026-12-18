@@ -1,6 +1,8 @@
 internal sealed class TeleportHandler
 {
-    private bool isNpcTransfer;
+    private enum TransferSource { Capsule, Npc }
+
+    private TransferSource transferSource;
     private bool initialized;
 
     public void Initialize()
@@ -27,12 +29,12 @@ internal sealed class TeleportHandler
 
     private void HandleConfirmMenu(short npcId, sbyte select)
     {
-        isNpcTransfer = true;
+        transferSource = TransferSource.Npc;
     }
 
     private void HandleCapsuleMapSelection(int selected)
     {
-        isNpcTransfer = false;
+        transferSource = TransferSource.Capsule;
     }
 
     private bool HandleTeleport(Teleport teleport)
@@ -46,12 +48,12 @@ internal sealed class TeleportHandler
 
         if (!teleport.isDown)
         {
-            if (isNpcTransfer)
+            if (transferSource == TransferSource.Npc)
                 Service.gI().requestChangeMap();
         }
         else
         {
-            isNpcTransfer = false;
+            transferSource = TransferSource.Capsule;
         }
 
         return true;

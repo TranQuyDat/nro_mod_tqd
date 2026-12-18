@@ -1,25 +1,15 @@
 
 using System;
-using System.Collections.Generic;
 
 
 class ActionManager
 {
-    Dictionary<CmType, Action> actions;
     bool initialized;
 
     public void Init()
     {
         if (initialized)
             return;
-
-        actions = new Dictionary<CmType, Action>
-        {
-            {CmType.AUTO_TRAIN,AutoTrain},
-            {CmType.AUTO_PICKUP,AutoPickup},
-            {CmType.AUTO_MAP,AutoMap},
-            {CmType.AUTO_BUFF,AutoBuff}
-        };
 
         ModCommand.OnCommand += HandleCommand;
         initialized = true;
@@ -36,9 +26,12 @@ class ActionManager
 
     void HandleCommand(CmType cm)
     {
-        if (actions.TryGetValue(cm, out Action action))
+        switch (cm)
         {
-            action.Invoke();
+            case CmType.AUTO_TRAIN: AutoTrain(); break;
+            case CmType.AUTO_PICKUP: AutoPickup(); break;
+            case CmType.AUTO_MAP: AutoMap(); break;
+            case CmType.AUTO_BUFF: AutoBuff(); break;
         }
     }
 

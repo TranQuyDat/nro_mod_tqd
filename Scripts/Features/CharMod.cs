@@ -9,21 +9,21 @@ class CharMod
     public bool TeleportTo(int x, int y)
     {
         Char character = Char.myCharz();
-        if (character == null || ModLoader.Instance == null)
+        if (character == null || ModEntry.Instance == null)
             return false;
 
         if (teleportRoutine != null)
-            ModLoader.Instance.StopCoroutine(teleportRoutine);
+            ModEntry.Instance.StopCoroutine(teleportRoutine);
 
-        teleportRoutine = ModLoader.Instance.StartCoroutine(
+        teleportRoutine = ModEntry.Instance.StartCoroutine(
             TeleportRoutine(character, x, y));
         return true;
     }
 
     public void StopMovement()
     {
-        if (teleportRoutine != null && ModLoader.Instance != null)
-            ModLoader.Instance.StopCoroutine(teleportRoutine);
+        if (teleportRoutine != null && ModEntry.Instance != null)
+            ModEntry.Instance.StopCoroutine(teleportRoutine);
         teleportRoutine = null;
 
         Char me = Char.myCharz();

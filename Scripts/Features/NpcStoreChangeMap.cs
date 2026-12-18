@@ -9,7 +9,7 @@ internal static class NpcStoreChangeMap
 
     public static void RecordSelection(short npcId, sbyte select)
     {
-        if (!MapRouteStore.isStoreMap)
+        if (!MapRouteRecorder.IsRecording)
             return;
 
         int currentMapId = TileMap.mapID;
@@ -28,7 +28,7 @@ internal static class NpcStoreChangeMap
 
     public static MapEdge GetMapEdge(int currentMapId, int nextMapId)
     {
-        if (!MapRouteStore.isStoreMap ||
+        if (!MapRouteRecorder.IsRecording ||
             !hasSelection ||
             sourceMapId != currentMapId)
         {

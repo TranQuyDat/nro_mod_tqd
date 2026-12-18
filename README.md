@@ -9,10 +9,10 @@ For the full runtime flow, event wiring, data format, limitations, and per-file 
 ## Project structure
 
 - `Scripts/Core/`: plugin entry point, event bus, and commands.
-- `Scripts/Automation/`: AutoMap, route storage, movement, and teleport handling.
+- `Scripts/Features/`: AutoMap, route recording, movement, and teleport features.
+- `Scripts/Data/`: map edges, route state, and settings data.
 - `Scripts/Integration/`: Harmony patches and window integration.
 - `Scripts/UI/`: menu, layouts, reusable controls, and drawing helpers.
-- `Scripts/Settings/`: mod settings.
 - `Tools/AccountKeyring/`: standalone Python account keyring helper.
 - `Assets/`: image and icon assets.
 

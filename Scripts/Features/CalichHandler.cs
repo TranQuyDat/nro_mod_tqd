@@ -82,22 +82,34 @@ internal sealed class CalichHandler
             }
         }
 
-        while (mapIndex < CalichMapIds.Length)
+        int nearestMapIndex = -1;
+        List<MapEdge> nearestRoute = null;
+        while (mapIndex < CalichMapIds.Length && CalichMapIds[mapIndex] == mapId)
+            mapIndex++;
+
+        for (int i = mapIndex; i < CalichMapIds.Length; i++)
         {
-            int candidateMapId = CalichMapIds[mapIndex++];
-            if (candidateMapId == mapId)
-                continue;
+            int candidateMapId = CalichMapIds[i];
 
             List<MapEdge> searchRoute = new List<MapEdge>();
             if (!findRoute(mapId, candidateMapId, searchRoute))
                 continue;
 
-            currentCandidateMapId = candidateMapId;
-            route.AddRange(searchRoute);
-            if (route.Count > 0)
-                return true;
+            if (nearestRoute == null || searchRoute.Count < nearestRoute.Count)
+            {
+                nearestMapIndex = i;
+                nearestRoute = searchRoute;
+            }
+        }
 
-            currentCandidateMapId = -1;
+        if (nearestMapIndex >= 0)
+        {
+            int nearestMapId = CalichMapIds[nearestMapIndex];
+            CalichMapIds[nearestMapIndex] = CalichMapIds[mapIndex];
+            CalichMapIds[mapIndex] = nearestMapId;
+            currentCandidateMapId = CalichMapIds[mapIndex++];
+            route.AddRange(nearestRoute);
+            return true;
         }
 
         Reset();
@@ -109,6 +121,7 @@ internal sealed class CalichHandler
     {
         IsActive = false;
         mapIndex = 0;
+        Array.Sort(CalichMapIds);
         currentCandidateMapId = -1;
         pausedRoute.Clear();
     }

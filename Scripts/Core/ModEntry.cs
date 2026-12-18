@@ -4,9 +4,9 @@ using HarmonyLib;
 using UnityEngine;
 
 [BepInPlugin("com.dragonboy.test", "DragonBoy Test", "1.0.0")]
-class ModLoader : BaseUnityPlugin
+class ModEntry : BaseUnityPlugin
 {
-    public static ModLoader Instance { get; private set; }
+    public static ModEntry Instance { get; private set; }
 
     private ModMenuDialog menu;
     private ActionManager actionManager;
@@ -34,7 +34,7 @@ class ModLoader : BaseUnityPlugin
         menu.AddOption(new LayoutMenuOption("Map", LayoutType.MAP_LAYOUT));
         menu.AddOption(new LayoutMenuOption("Settings", LayoutType.SETTINGS_LAYOUT));
 
-        MapRouteStore.Initialize();
+        MapRouteRecorder.Initialize();
         autoMap.Initialize(charMod);
         teleportHandler.Initialize();
         windowManager.Initialize();
@@ -58,11 +58,20 @@ class ModLoader : BaseUnityPlugin
     {
         try
         {
+            autoMap.Update();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("[ModEntry] AutoMap update failed: " + exception);
+        }
+
+        try
+        {
             GameEvents.RaiseUpdate();
         }
         catch (Exception exception)
         {
-            Debug.LogError("[ModLoader] Update dispatch failed: " + exception);
+            Debug.LogError("[ModEntry] Update dispatch failed: " + exception);
         }
 
         PacketDispatcher.gI().Tick();
@@ -116,7 +125,7 @@ class ModLoader : BaseUnityPlugin
         if (autoMap != null)
             autoMap.Shutdown();
 
-        MapRouteStore.Shutdown();
+        MapRouteRecorder.Shutdown();
         if (actionManager != null)
             actionManager.Dispose();
         if (harmony != null)
