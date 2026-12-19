@@ -8,6 +8,7 @@ public partial class AutoMap
 
     private readonly List<MapEdge> route = new List<MapEdge>();
     private readonly CalichHandler calichHandler = new CalichHandler();
+    private readonly CapsuleTravelHandler capsuleTravelHandler = new CapsuleTravelHandler();
     private CharMod charMod;
     public AutoMapState CurrentState { get; private set; }
     private int targetMapId;
@@ -110,6 +111,7 @@ public partial class AutoMap
         route.Clear();
         CurrentState = AutoMapState.Stopped;
         calichHandler.Reset();
+        capsuleTravelHandler.Reset();
         npcOptionIndex = 0;
         nextActionTime = 0f;
     }
@@ -154,6 +156,19 @@ public partial class AutoMap
             if (!CheckMapLoadDataAll())
                 return;
 
+            if (capsuleTravelHandler.IsWaitingForMap)
+            {
+                activeMapId = mapId;
+                capsuleTravelHandler.Complete();
+                route.Clear();
+                CurrentState = AutoMapState.Ready;
+                nextActionTime = 0f;
+                npcOptionIndex = 0;
+                if (mapId != targetMapId && !FindRoute(mapId, targetMapId, route))
+                    StopWithError("Không tìm thấy đường từ map " + mapId + ".");
+                return;
+            }
+
             int expectedNextMapId = activeMapId;
             if (route.Count > 0 && (route[0].type == 0 || route[0].type == 1))
             {
@@ -190,6 +205,13 @@ public partial class AutoMap
 
         if (!CheckMapLoadDataAll() || Time.realtimeSinceStartup < nextActionTime)
             return;
+
+        if (capsuleTravelHandler.IsPending &&
+            capsuleTravelHandler.Process(targetMapId, FindRoute))
+        {
+            return;
+        }
+
         if (CurrentState == AutoMapState.Ready && ModEntry.IsGameBusy())
             return;
 
@@ -201,6 +223,12 @@ public partial class AutoMap
         {
             if (IsRunning && calichHandler.IsActive && route.Count > 0)
                 stepMap(mapId);
+            return;
+        }
+
+        if (CurrentState == AutoMapState.Ready &&
+            capsuleTravelHandler.Process(targetMapId, FindRoute))
+        {
             return;
         }
 

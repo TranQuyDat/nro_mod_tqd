@@ -90,14 +90,14 @@ internal static partial class InventoryMod
         int itemId = item.template.id;
         if (!ItemIdLabels.TryGetValue(itemId, out string id))
             ItemIdLabels[itemId] = id = "[" + itemId + "]";
-        graphics.drawString(id, x, y + 1, IdShadowStyle);
+        graphics.drawString(id, x + 1, y + 1, IdShadowStyle);
         graphics.drawString(id, x, y, IdTextStyle);
     }
 
     private static void DrawQuantity(mGraphics graphics, int quantity, int x, int y)
     {
         string text = quantity.ToString();
-        mFont.tahoma_7_grey.drawString(graphics, text, x, y + 1, mFont.RIGHT);
+        mFont.tahoma_7_grey.drawString(graphics, text, x + 1, y + 1, mFont.RIGHT);
         mFont.tahoma_7_yellow.drawString(graphics, text, x, y, mFont.RIGHT);
     }
 
