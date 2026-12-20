@@ -8,7 +8,8 @@ internal static partial class InventoryMod
             return;
 
         int buttonX = panel.xScroll + panel.wScroll - ButtonWidth - 4;
-        const int buttonY = 80;
+        int buttonY = GetSortButtonY(panel);
+
         graphics.setColor(11837316);
         graphics.fillRect(buttonX, buttonY, ButtonWidth, ButtonHeight);
         graphics.setColor(13524492);
@@ -29,10 +30,10 @@ internal static partial class InventoryMod
         Item[] bag = GetBag();
         if (bag == null)
             return;
+
         int contentTop = panel.yScroll + 21;
         int bagGridTop = GetBagGridTop(panel);
-        int cellWidth = panel.wScroll / GridColumns;
-        int cellHeight = cellWidth;
+        int cellSize = GetCellSize(panel);
         int viewportHeight = GetBagViewportHeight(panel);
         int contentHeight = bagGridTop + viewportHeight - contentTop;
 
@@ -40,48 +41,44 @@ internal static partial class InventoryMod
         graphics.setColor(9993045);
         graphics.fillRect(panel.xScroll, contentTop, panel.wScroll, contentHeight);
 
-        Char character = Char.myCharz();
-        DrawItems(graphics, panel, character == null ? null : character.arrItemBody,
-            contentTop, false);
+        DrawItems(graphics, panel, GetBody(), contentTop, false);
 
         graphics.setClip(panel.xScroll, bagGridTop, panel.wScroll, viewportHeight);
         int totalRows = (bag.Length + GridColumns - 1) / GridColumns;
         DrawItems(graphics, panel, bag, bagGridTop, true);
         ModUiDraw.DrawVerticalScrollBar(graphics,
             panel.xScroll + panel.wScroll - 4, bagGridTop, 4, viewportHeight,
-            totalRows * cellHeight, panel.cmy, true);
-        SyncSelection(panel);
+            totalRows * cellSize, panel.cmy, true);
         graphics.setClip(0, 0, GameCanvas.w, GameCanvas.h);
         DrawSortButton(panel, graphics);
     }
 
-    private static void DrawItems(mGraphics graphics, Panel panel, Item[] items, int top, bool bag)
+    private static void DrawItems(mGraphics graphics, Panel panel, Item[] items, int top, bool isBag)
     {
         if (items == null)
             return;
 
-        int cellWidth = panel.wScroll / GridColumns;
-        int page = bag ? 1 : 0;
-        int selection = GridSelectionField == null ? 0 : (int)GridSelectionField.GetValue(panel);
-        bool drawSelection = hasSelection && (PageField == null || (int)PageField.GetValue(panel) == page);
+        int cellSize = GetCellSize(panel);
         for (int i = 0; i < items.Length; i++)
         {
-            int x = panel.xScroll + (i % GridColumns) * cellWidth;
-            int y = top + (i / GridColumns) * cellWidth - (bag ? panel.cmy : 0);
-            bool selected = drawSelection && selection == i;
+            int x = panel.xScroll + (i % GridColumns) * cellSize;
+            int y = top + (i / GridColumns) * cellSize - (isBag ? panel.cmy : 0);
+            bool selected = IsCellSelected(isBag, i);
+
             graphics.setColor(selected ? 16383818 : 15196114);
-            graphics.fillRect(x + 1, y + 1, cellWidth - 2, cellWidth - 2);
+            graphics.fillRect(x + 1, y + 1, cellSize - 2, cellSize - 2);
             graphics.setColor(selected ? 9541120 : 9993045);
-            graphics.drawRect(x + 1, y + 1, cellWidth - 2, cellWidth - 2);
+            graphics.drawRect(x + 1, y + 1, cellSize - 2, cellSize - 2);
+
             Item item = items[i];
             if (item == null || item.template == null)
                 continue;
 
             SmallImage.drawSmallImage(
-                graphics, item.template.iconID, x + cellWidth / 2, y + cellWidth / 2, 0, 3);
+                graphics, item.template.iconID, x + cellSize / 2, y + cellSize / 2, 0, 3);
             DrawItemId(graphics, item, x + 2, y + 1);
-            if (bag && item.quantity > 1)
-                DrawQuantity(graphics, item.quantity, x + cellWidth - 2, y + cellWidth - 10);
+            if (isBag && item.quantity > 1)
+                DrawQuantity(graphics, item.quantity, x + cellSize - 2, y + cellSize - 10);
         }
     }
 

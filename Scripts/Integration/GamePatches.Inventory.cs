@@ -17,6 +17,10 @@ internal static class InventoryInputPatch
     private static bool Prefix(Panel __instance)
     {
         InventoryMod.ApplyLayout(__instance);
+        // 1. Nếu không phải đang mở Inventory thì trả quyền điều khiển hoàn toàn cho game
+        if (!InventoryMod.IsActive(__instance))
+            return true;
+        
         if (InventoryMod.CaptureEquipmentPointer(__instance))
             return false;
 
@@ -24,11 +28,7 @@ internal static class InventoryInputPatch
         return !InventoryMod.HandleInput(__instance);
     }
 
-    [HarmonyPostfix]
-    private static void Postfix(Panel __instance)
-    {
-        InventoryMod.SyncBagPointerSelection(__instance);
-    }
+
 }
 
 [HarmonyPatch(typeof(Panel), "paint", new[] { typeof(mGraphics) })]

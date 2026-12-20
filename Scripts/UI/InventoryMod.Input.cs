@@ -8,7 +8,22 @@ internal static partial class InventoryMod
 
     internal static bool HandleInput(Panel panel)
     {
-        if (!IsActive(panel) || !GameCanvas.isPointerJustRelease)
+        if (!IsActive(panel))
+        {
+            ClearCurrentSelection(panel);
+            return false;
+        }
+
+        if (GameCanvas.menu != null && GameCanvas.menu.showMenu)
+            return false;
+
+        if (GameCanvas.currentDialog != null)
+            return false;
+
+        if (IsDescriptionOpen(panel))
+            return false;
+
+        if (!GameCanvas.isPointerJustRelease)
             return false;
 
         if (pointerDragged)
@@ -17,109 +32,28 @@ internal static partial class InventoryMod
             return false;
         }
 
-        if (IsInsideItemDescription(panel, GameCanvas.px, GameCanvas.py))
+        int px = GameCanvas.px;
+        int py = GameCanvas.py;
+
+        if (IsInsideItemDescription(panel, px, py))
             return false;
 
-        int buttonX = GetScreenX(panel, panel.xScroll + panel.wScroll - ButtonWidth - 4);
-        int buttonY = GetScreenY(panel, 80);
-        if (Res.inRect(buttonX, buttonY, ButtonWidth, ButtonHeight,
-            GameCanvas.px, GameCanvas.py))
-        {
-            Char character = Char.myCharz();
-            if (character != null)
-            {
-                character.bagSort();
-                ClearSelection(panel, false);
-                panel.cmy = 0;
-                panel.cmtoY = 0;
-                UpdateScrollRange(panel);
-            }
-            GameCanvas.isPointerJustRelease = false;
-            ResetPointer(panel);
-            ResetPointerTracking();
-            SoundMn.gI().panelClick();
+        if (TryHandleSortButton(panel, px, py))
             return true;
-        }
 
-        int gridLeft = GetScreenX(panel, panel.xScroll);
-        int contentTop = GetScreenY(panel, panel.yScroll + 21);
-        int bagGridTop = GetScreenY(panel, GetBagGridTop(panel));
-        if (GameCanvas.px >= gridLeft && GameCanvas.px < gridLeft + panel.wScroll &&
-            GameCanvas.py >= contentTop && GameCanvas.py < bagGridTop)
-        {
-            int equipmentIndex = GetEquipmentIndex(panel, GameCanvas.px, GameCanvas.py);
-            Char character = Char.myCharz();
-            Item[] body = character == null ? null : character.arrItemBody;
-            if (body != null && equipmentIndex >= 0 && equipmentIndex < body.Length &&
-                body[equipmentIndex] != null)
-            {
-                SelectItem(panel, equipmentIndex, body[equipmentIndex], true);
-                SoundMn.gI().panelClick();
-                if (FireInventoryMethod != null)
-                    FireInventoryMethod.Invoke(panel, null);
-            }
-            else
-            {
-                ClearSelection(panel, true, equipmentIndex);
-            }
-
-            GameCanvas.isPointerJustRelease = false;
-            ResetPointer(panel);
-            ResetPointerTracking();
-            return true;
-        }
-
-        int cellWidth = panel.wScroll / GridColumns;
-        int gridViewportHeight = GetBagViewportHeight(panel);
-        int gridTop = GetScreenY(panel, GetBagGridTop(panel));
-        if (!Res.inRect(gridLeft, gridTop, panel.wScroll,
-            gridViewportHeight, GameCanvas.px, GameCanvas.py))
-        {
+        // Nhả chuột ở thanh Tab phía trên -> để game tự xử lý chuyển sang Tab Bản đồ, Kỹ năng, Bang hội...
+        int contentTopScreen = GetScreenY(panel, panel.yScroll );
+        if (py < contentTopScreen)
             return false;
-        }
 
-        int column = (GameCanvas.px - gridLeft) / cellWidth;
-        int row = (GameCanvas.py - gridTop + panel.cmy) / cellWidth;
-        if (column >= GridColumns)
-        {
-            GameCanvas.isPointerJustRelease = false;
-            ResetPointer(panel);
-            return true;
-        }
-
-        int itemIndex = row * GridColumns + column;
-        Item[] bag = GetBag();
-        if (bag == null || itemIndex >= bag.Length)
-        {
-            GameCanvas.isPointerJustRelease = false;
-            ResetPointer(panel);
-            ResetPointerTracking();
-            return true;
-        }
-
-        Item selectedItem = bag[itemIndex];
-        if (selectedItem == null)
-        {
-            ClearSelection(panel, false);
-            GameCanvas.isPointerJustRelease = false;
-            ResetPointer(panel);
-            ResetPointerTracking();
-            return true;
-        }
-
-        SelectItem(panel, itemIndex, selectedItem, false);
-        ResetPointerTracking();
-        GameCanvas.isPointerJustRelease = false;
-        ResetPointer(panel);
-        SoundMn.gI().panelClick();
-        if (FireInventoryMethod != null)
-            FireInventoryMethod.Invoke(panel, null);
-        return true;
+        return TryHandleSortButton(panel, px, py) ||
+               TryHandleBodyGrid(panel, px, py) ||
+               TryHandleBagGrid(panel, px, py);
     }
 
     internal static void TrackPointer(Panel panel)
     {
-        if (!IsActive(panel))
+        if (!IsActive(panel) || IsDescriptionOpen(panel))
         {
             ResetPointerTracking();
             return;
@@ -132,6 +66,7 @@ internal static partial class InventoryMod
             int height = GetBagViewportHeight(panel);
             bool overGrid = GameCanvas.px >= left && GameCanvas.px < left + panel.wScroll &&
                             GameCanvas.py >= top && GameCanvas.py < top + height;
+
             if (!pointerTracking && overGrid)
             {
                 pointerTracking = true;
@@ -152,41 +87,9 @@ internal static partial class InventoryMod
         }
     }
 
-    internal static void SyncBagPointerSelection(Panel panel)
-    {
-        if (!IsActive(panel) || !GameCanvas.isPointerDown)
-            return;
-
-        int left = GetScreenX(panel, panel.xScroll);
-        int top = GetScreenY(panel, GetBagGridTop(panel));
-        if (!Res.inRect(left, top, panel.wScroll, GetBagViewportHeight(panel),
-            GameCanvas.px, GameCanvas.py))
-        {
-            return;
-        }
-
-        int column = (GameCanvas.px - left) / (panel.wScroll / GridColumns);
-        int row = (GameCanvas.py - top + panel.cmy) / (panel.wScroll / GridColumns);
-        if (column < 0 || column >= GridColumns || row < 0)
-            return;
-
-        int index = row * GridColumns + column;
-        Item[] bag = GetBag();
-        if (bag == null || index >= bag.Length)
-            return;
-
-        if (GridSelectionField != null)
-            GridSelectionField.SetValue(panel, index);
-        if (PageField != null)
-            PageField.SetValue(panel, 1);
-        if (SelectedGridItemField != null)
-            SelectedGridItemField.SetValue(panel, bag[index]);
-        hasSelection = true;
-    }
-
     internal static bool CaptureEquipmentPointer(Panel panel)
     {
-        if (!IsActive(panel))
+        if (!IsActive(panel) || IsDescriptionOpen(panel))
         {
             equipmentPointerDown = false;
             equipmentPointerDragged = false;
@@ -209,8 +112,7 @@ internal static partial class InventoryMod
             if (equipmentPointerDragged)
             {
                 equipmentPointerDragged = false;
-                GameCanvas.isPointerJustRelease = false;
-                ResetPointer(panel);
+                ConsumePointer(panel);
                 return true;
             }
             return false;
@@ -223,7 +125,79 @@ internal static partial class InventoryMod
         equipmentPointerDragged = false;
         equipmentPointerStartX = GameCanvas.px;
         equipmentPointerStartY = GameCanvas.py;
-        ResetPointer(panel);
+        panel.pointerIsDowning = false;
+        return true;
+    }
+
+    private static bool TryHandleSortButton(Panel panel, int px, int py)
+    {
+        int buttonX = GetScreenX(panel, panel.xScroll + panel.wScroll - ButtonWidth - 4);
+        int buttonY = GetScreenY(panel, GetSortButtonY(panel));
+        if (!Res.inRect(buttonX, buttonY, ButtonWidth, ButtonHeight, px, py))
+            return false;
+
+        Service.gI().getBag(0);
+        ClearCurrentSelection(panel);
+        panel.cmy = 0;
+        panel.cmtoY = 0;
+        UpdateScrollRange(panel);
+
+        ConsumePointer(panel);
+        SoundMn.gI().panelClick();
+        return true;
+    }
+
+    private static bool TryHandleBodyGrid(Panel panel, int px, int py)
+    {
+        int gridLeft = GetScreenX(panel, panel.xScroll);
+        int contentTop = GetScreenY(panel, panel.yScroll + 21);
+        int bagGridTop = GetScreenY(panel, GetBagGridTop(panel));
+        if (px < gridLeft || px >= gridLeft + panel.wScroll || py < contentTop || py >= bagGridTop)
+            return false;
+
+        int index = GetEquipmentIndex(panel, px, py);
+        Item[] body = GetBody();
+        Item item = (body != null && index >= 0 && index < body.Length) ? body[index] : null;
+        return CommitSelection(panel, index, false, item);
+    }
+
+    private static bool TryHandleBagGrid(Panel panel, int px, int py)
+    {
+        int gridLeft = GetScreenX(panel, panel.xScroll);
+        int gridTop = GetScreenY(panel, GetBagGridTop(panel));
+        int viewportHeight = GetBagViewportHeight(panel);
+        if (!Res.inRect(gridLeft, gridTop, panel.wScroll, viewportHeight, px, py))
+            return false;
+
+        int cellSize = GetCellSize(panel);
+        int column = (px - gridLeft) / cellSize;
+        int row = (py - gridTop + panel.cmy) / cellSize;
+        if (column < 0 || column >= GridColumns || row < 0)
+        {
+            ConsumePointer(panel);
+            return true;
+        }
+
+        int index = row * GridColumns + column;
+        Item[] bag = GetBag();
+        Item item = (bag != null && index < bag.Length) ? bag[index] : null;
+        return CommitSelection(panel, index, true, item);
+    }
+
+    private static bool CommitSelection(Panel panel, int index, bool isBag, Item item)
+    {
+        ConsumePointer(panel);
+
+        if (item == null || index < 0)
+        {
+            ClearCurrentSelection(panel);
+            return true;
+        }
+
+        SetCurrentSelection(panel, index, isBag, item);
+        SoundMn.gI().panelClick();
+        panel.doFireInventory();
+
         return true;
     }
 }

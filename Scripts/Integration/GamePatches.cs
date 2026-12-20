@@ -195,4 +195,30 @@ internal static class ModMenuInputPatch
 
         return true;
     }
+
+
+}
+
+[HarmonyPatch(typeof(Info), "addInfo", new[] { typeof(string), typeof(int) })]
+internal static class AutoMapBlockDetectPatch
+{
+    [HarmonyPostfix]
+    private static void Postfix(string __0)
+    {
+        if (string.IsNullOrEmpty(__0))
+            return;
+
+        // Thay AutoMapInstance bằng biến instance AutoMap của bạn
+        // if (!AutoMapInstance.IsRunning) return;
+
+        string msg = __0.ToLowerInvariant();
+        if (msg.Contains("không thể vào") ||
+            msg.Contains("chưa đủ sức mạnh") ||
+            msg.Contains("chưa hoàn thành nhiệm vụ") ||
+            msg.Contains("cần có bang hội") ||
+            msg.Contains("khóa"))
+        {
+            AutoMap.Instance.Stop();
+        }
+    }
 }

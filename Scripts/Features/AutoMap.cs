@@ -6,6 +6,8 @@ public partial class AutoMap
 {
     public enum AutoMapState { Stopped, Ready, Acting, WaitingForMap }
 
+    public static AutoMap Instance { get; private set; }
+
     private readonly List<MapEdge> route = new List<MapEdge>();
     private readonly CalichHandler calichHandler = new CalichHandler();
     private readonly CapsuleTravelHandler capsuleTravelHandler = new CapsuleTravelHandler();
@@ -17,13 +19,20 @@ public partial class AutoMap
     private float nextActionTime;
     private bool initialized;
 
+    // --- BIẾN CHỐNG LẶP VÔ HẠN (ANTI-LOOP) ---
+    private const int MaxStepRetries = 3;          // Tối đa 3 lần thử chuyển map tại 1 bước
+    private const float MaxStepDuration = 8f;      // Tối đa 8 giây cho 1 bước chuyển map
+    private int currentStepAttempts;
+    private float currentStepStartTime;
+    private int lastAttemptedNextMapId = -1;
+
     public bool IsRunning => CurrentState != AutoMapState.Stopped;
 
     internal void Initialize(CharMod characterMod)
     {
         if (initialized)
             return;
-
+        Instance = this;
         charMod = characterMod;
         GameEvents.OnSendChat += HandleChat;
         initialized = true;
@@ -55,15 +64,56 @@ public partial class AutoMap
             ShowInfo("Đã ở map đích!");
             return true;
         }
+
+        // 1. Kiểm tra điều kiện sơ bộ trước khi tìm đường
+        string blockReason;
+        if (!CanEnterMap(targetMapId, out blockReason))
+        {
+            ShowInfo(blockReason);
+            return false;
+        }
+
         if (!FindRoute(activeMapId, targetMapId, route))
         {
             ShowInfo("Không tìm thấy đường đi!");
             return false;
         }
 
+        ResetStepWatchdog();
         ShowInfo("Đã tìm thấy " + route.Count + " bước");
         CurrentState = AutoMapState.Ready;
         return true;
+    }
+
+    // Kiểm tra các map đặc biệt yêu cầu điều kiện rõ ràng từ Client
+    private bool CanEnterMap(int mapId, out string reason)
+    {
+        reason = string.Empty;
+        Char character = Char.myCharz();
+        if (character == null)
+        {
+            reason = "Chưa tải dữ liệu nhân vật!";
+            return false;
+        }
+
+        // Các map Bang hội (53..62: Doanh trại, Bản đồ kho báu, Khí gas, Con đường rắn độc)
+        if ((mapId >= 53 && mapId <= 62) && character.clan == null)
+        {
+            reason = "Cần có Bang hội để vào map này!";
+            return false;
+        }
+
+        // Map Tương lai (102, 92, 93, 94, 96, 97, 98, 99, 100) yêu cầu sức mạnh hoặc nhiệm vụ
+        // Bạn có thể bổ sung thêm điều kiện mapId cụ thể của server bạn tại đây
+
+        return true;
+    }
+
+    private void ResetStepWatchdog()
+    {
+        currentStepAttempts = 0;
+        currentStepStartTime = Time.realtimeSinceStartup;
+        lastAttemptedNextMapId = -1;
     }
 
     public void Stop()
@@ -114,6 +164,7 @@ public partial class AutoMap
         capsuleTravelHandler.Reset();
         npcOptionIndex = 0;
         nextActionTime = 0f;
+        ResetStepWatchdog();
     }
 
     private bool HandleChat(string text)
@@ -155,6 +206,9 @@ public partial class AutoMap
         {
             if (!CheckMapLoadDataAll())
                 return;
+
+            // Đã chuyển map thành công -> Reset bộ đếm chống lặp!
+            ResetStepWatchdog();
 
             if (capsuleTravelHandler.IsWaitingForMap)
             {
@@ -206,6 +260,13 @@ public partial class AutoMap
         if (!CheckMapLoadDataAll() || Time.realtimeSinceStartup < nextActionTime)
             return;
 
+        // 2. Kiểm tra Dialog thông báo chặn từ Server (nếu Server hiện bảng OK báo không đủ điều kiện)
+        if (GameCanvas.currentDialog != null && CurrentState == AutoMapState.WaitingForMap)
+        {
+            StopWithError("Không thể vào map (bị khóa hoặc chưa đủ điều kiện)!");
+            return;
+        }
+
         if (capsuleTravelHandler.IsPending &&
             capsuleTravelHandler.Process(targetMapId, FindRoute))
         {
@@ -230,6 +291,29 @@ public partial class AutoMap
             capsuleTravelHandler.Process(targetMapId, FindRoute))
         {
             return;
+        }
+
+        // 3. Bộ đếm chống lặp vô hạn trước khi thực hiện stepMap
+        if (route.Count > 0)
+        {
+            int nextMap = route[0].nextMapId;
+            if (lastAttemptedNextMapId != nextMap)
+            {
+                lastAttemptedNextMapId = nextMap;
+                currentStepAttempts = 0;
+                currentStepStartTime = Time.realtimeSinceStartup;
+            }
+
+            if (CurrentState == AutoMapState.WaitingForMap)
+            {
+                currentStepAttempts++;
+                if (currentStepAttempts > MaxStepRetries ||
+                    (Time.realtimeSinceStartup - currentStepStartTime) > MaxStepDuration)
+                {
+                    StopWithError("Không thể sang map " + nextMap + " (chưa đủ sức mạnh/nhiệm vụ hoặc map đang khóa)!");
+                    return;
+                }
+            }
         }
 
         stepMap(mapId);

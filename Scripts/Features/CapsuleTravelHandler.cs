@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using System.Linq;
 
 internal sealed class CapsuleTravelHandler
 {
@@ -108,8 +109,13 @@ internal sealed class CapsuleTravelHandler
         Func<int, int, List<MapEdge>, bool> findRoute)
     {
         int bestIndex = -1;
-        int bestDistance = int.MaxValue;
+
         List<MapEdge> candidateRoute = new List<MapEdge>();
+        findRoute(TileMap.mapID, targetMapId, candidateRoute);
+        int bestDistance = candidateRoute.Count;
+
+        if (bestDistance <= 3)
+            return -1;
 
         for (int index = 0; index < destinations.Length; index++)
         {
@@ -135,7 +141,7 @@ internal sealed class CapsuleTravelHandler
             }
         }
 
-        return bestDistance < int.MaxValue ? bestIndex : -1;
+        return bestIndex ;
     }
 
     private static int FindCapsuleItemId()
