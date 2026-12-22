@@ -46,9 +46,12 @@ internal static partial class InventoryMod
         return row * GridColumns + column;
     }
 
-    // Tính tọa độ Y bắt đầu của lưới Túi đồ (nằm ngay bên dưới lưới Trang bị đang mặc)
+    // Tính tọa độ Y bắt đầu của lưới Túi đồ (nằm ngay dưới lưới Trang bị mặc, hoặc sát trên cùng nếu ở trong Giao dịch)
     private static int GetBagGridTop(Panel panel)
     {
+        if (panel != null && panel.type == Panel.TYPE_GIAODICH)
+            return panel.yScroll + 21;
+
         Item[] body = GetBody();
         int bodyCount = body == null ? 0 : body.Length;
         int bodyRows = (bodyCount + GridColumns - 1) / GridColumns;
@@ -61,7 +64,7 @@ internal static partial class InventoryMod
         return System.Math.Max(1, panel.yScroll + panel.hScroll - GetBagGridTop(panel) - 4);
     }
 
-    // Tọa độ Y của nút "Sắp xếp" (nằm ở khoảng trống góc trên bên phải phía trên lưới đồ mặc)
+    // Tọa độ Y của nút "Sắp xếp"
     private static int GetSortButtonY(Panel panel)
     {
         return panel.yScroll + 1;
@@ -83,33 +86,12 @@ internal static partial class InventoryMod
         if (panel.cmyLim != scrollLimit)
             panel.cmyLim = scrollLimit;
 
-        if (panel.cmtoY < 0 || panel.cmtoY > panel.cmyLim)
-            panel.cmtoY = System.Math.Max(0, System.Math.Min(panel.cmtoY, panel.cmyLim));
-    }
-
-    // Tạm ẩn bảng phụ bên phải (panel2 - bảng trang bị gốc) khi mở Hành trang mod để tránh đè hình
-    private static void HideSecondaryPanel()
-    {
-        Panel secondary = GameCanvas.panel2;
-        if (secondary == null || secondary.type != 7)
-            return;
-
-        if (hiddenPanel != secondary)
+        if (!GameCanvas.isPointerDown)
         {
-            RestoreSecondaryPanel();
-            hiddenPanel = secondary;
-            hiddenPanelWasShown = secondary.isShow;
+            panel.pointerIsDowning = false;
+            if (panel.cmtoY < 0 || panel.cmtoY > panel.cmyLim)
+                panel.cmtoY = System.Math.Max(0, System.Math.Min(panel.cmtoY, panel.cmyLim));
         }
-
-        secondary.isShow = false;
-    }
-
-    // Khôi phục lại trạng thái hiển thị ban đầu của bảng phụ (panel2) khi rời tab Hành trang
-    private static void RestoreSecondaryPanel()
-    {
-        if (hiddenPanel != null)
-            hiddenPanel.isShow = hiddenPanelWasShown;
-        hiddenPanel = null;
     }
 
     // Reset toàn bộ cờ theo dõi thao tác kéo/vuốt chuột của mod
@@ -121,11 +103,12 @@ internal static partial class InventoryMod
         equipmentPointerDragged = false;
     }
 
-    // Chuyển tọa độ X nội bộ trong Panel sang tọa độ thực tế trên màn hình (có tính trượt ngang cmx)
+    // Chuyển tọa độ X nội bộ trong Panel sang tọa độ thực tế trên màn hình (chuẩn cho cả bảng trái & phải panel2)
     private static int GetScreenX(Panel panel, int x)
     {
         return x + panel.X - panel.cmx;
     }
+
 
     // Chuyển tọa độ Y nội bộ trong Panel sang tọa độ thực tế trên màn hình
     private static int GetScreenY(Panel panel, int y)
@@ -150,6 +133,9 @@ internal static partial class InventoryMod
     // Kiểm tra xem điểm chạm (x, y) có nằm trong vùng lưới Trang bị đang mặc (Body) hay không
     private static bool IsInEquipmentArea(Panel panel, int x, int y)
     {
+        if (panel != null && panel.type == Panel.TYPE_GIAODICH)
+            return false;
+
         Item[] body = GetBody();
         if (body == null)
             return false;
@@ -171,9 +157,9 @@ internal static partial class InventoryMod
         CurrentSelectedIsBag = isBag;
         CurrentSelectedItem = item;
 
-        // Quy đổi về đúng hệ tọa độ chia trang 20 ô gốc của Panel.cs (isnewInventory = false)
+        // Dùng trực tiếp [index] của mảng để khớp 100% với ô vừa bấm trên lưới (không lệch khi cuộn)
         int bodyLength = GetBody()?.Length ?? 0;
-        int globalSlot = isBag ? (bodyLength + item.indexUI) : index;
+        int globalSlot = isBag ? (bodyLength + index) : index;
 
         panel.newSelected = globalSlot / 20;
         panel.selected = (globalSlot % 20) + 1;
@@ -202,6 +188,7 @@ internal static partial class InventoryMod
         GameCanvas.isPointerDown = false;
         GameCanvas.isPointerClick = false;
         GameCanvas.isPointerMove = false;
+        panel.cmRun = 0;
         panel.cmtoY = panel.cmy;
         panel.pointerIsDowning = false;
         ResetPointerTracking();
@@ -213,9 +200,7 @@ internal static partial class InventoryMod
         if (panel == null || panel != activePanel)
             return;
 
-        // Không ghi đè ITEM_HEIGHT / cmy để giữ nguyên thông số chuẩn mà tab mới (Skill, Task, Clan...) vừa thiết lập
         ClearCurrentSelection(panel);
-        RestoreSecondaryPanel();
         ResetPointerTracking();
         activePanel = null;
     }

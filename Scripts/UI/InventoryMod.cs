@@ -9,14 +9,11 @@ internal static partial class InventoryMod
     private const int GridColumns = 6;
 
     // Style và bộ nhớ đệm (cache) chuỗi "[ID]" giúp vẽ ID item mượt, tránh tạo rác bộ nhớ mỗi frame
-    private static readonly GUIStyle IdShadowStyle = CreateIdStyle(new Color(1f, 1f, 1f, 0.9f));
-    private static readonly GUIStyle IdTextStyle = CreateIdStyle(new Color(0.16f, 0.12f, 0.08f, 1f));
+
     private static readonly Dictionary<int, string> ItemIdLabels = new Dictionary<int, string>();
 
     // Quản lý Panel chính đang bật mod và tạm ẩn Panel phụ (panel2) để tránh đè giao diện
     private static Panel activePanel;
-    private static Panel hiddenPanel;
-    private static bool hiddenPanelWasShown;
 
     // Theo dõi thao tác nhấn/vuốt trên lưới Hành trang (phân biệt giữa cuộn danh sách và click chọn đồ)
     private static bool pointerTracking;
@@ -39,7 +36,7 @@ internal static partial class InventoryMod
 
         bool useGrid = panel == GameCanvas.panel && panel.isShow &&
                        panel.type == 0 && panel.currentTabIndex == 1;
-        if (!useGrid)
+        if (!IsActive(panel))
         {
             RestoreLayout(panel);
             return;
@@ -54,7 +51,6 @@ internal static partial class InventoryMod
             panel.isnewInventory = false;
             ClearCurrentSelection(panel);
         }
-        HideSecondaryPanel();
         UpdateScrollRange(panel);
     }
 }

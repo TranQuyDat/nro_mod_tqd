@@ -19,12 +19,12 @@ public partial class AutoMap
     private float nextActionTime;
     private bool initialized;
 
-    // --- BIẾN CHỐNG LẶP VÔ HẠN (ANTI-LOOP) ---
-    private const int MaxStepRetries = 3;          // Tối đa 3 lần thử chuyển map tại 1 bước
-    private const float MaxStepDuration = 8f;      // Tối đa 8 giây cho 1 bước chuyển map
+    // --- BIẾN CHỐNG LẶP VÔ HẠN (CHỈ DỪNG KHI QUÁ MaxStepRetries) ---
+    private const int MaxStepRetries = 3;
+    private const float RetryCooldown = 2.0f; // Chờ tối thiểu 2 giây giữa mỗi lần thử chuyển map
     private int currentStepAttempts;
-    private float currentStepStartTime;
     private int lastAttemptedNextMapId = -1;
+    private float nextRetryCheckTime;
 
     public bool IsRunning => CurrentState != AutoMapState.Stopped;
 
@@ -65,14 +65,6 @@ public partial class AutoMap
             return true;
         }
 
-        // 1. Kiểm tra điều kiện sơ bộ trước khi tìm đường
-        string blockReason;
-        if (!CanEnterMap(targetMapId, out blockReason))
-        {
-            ShowInfo(blockReason);
-            return false;
-        }
-
         if (!FindRoute(activeMapId, targetMapId, route))
         {
             ShowInfo("Không tìm thấy đường đi!");
@@ -85,35 +77,11 @@ public partial class AutoMap
         return true;
     }
 
-    // Kiểm tra các map đặc biệt yêu cầu điều kiện rõ ràng từ Client
-    private bool CanEnterMap(int mapId, out string reason)
-    {
-        reason = string.Empty;
-        Char character = Char.myCharz();
-        if (character == null)
-        {
-            reason = "Chưa tải dữ liệu nhân vật!";
-            return false;
-        }
-
-        // Các map Bang hội (53..62: Doanh trại, Bản đồ kho báu, Khí gas, Con đường rắn độc)
-        if ((mapId >= 53 && mapId <= 62) && character.clan == null)
-        {
-            reason = "Cần có Bang hội để vào map này!";
-            return false;
-        }
-
-        // Map Tương lai (102, 92, 93, 94, 96, 97, 98, 99, 100) yêu cầu sức mạnh hoặc nhiệm vụ
-        // Bạn có thể bổ sung thêm điều kiện mapId cụ thể của server bạn tại đây
-
-        return true;
-    }
-
     private void ResetStepWatchdog()
     {
         currentStepAttempts = 0;
-        currentStepStartTime = Time.realtimeSinceStartup;
         lastAttemptedNextMapId = -1;
+        nextRetryCheckTime = 0f;
     }
 
     public void Stop()
@@ -207,7 +175,6 @@ public partial class AutoMap
             if (!CheckMapLoadDataAll())
                 return;
 
-            // Đã chuyển map thành công -> Reset bộ đếm chống lặp!
             ResetStepWatchdog();
 
             if (capsuleTravelHandler.IsWaitingForMap)
@@ -260,13 +227,6 @@ public partial class AutoMap
         if (!CheckMapLoadDataAll() || Time.realtimeSinceStartup < nextActionTime)
             return;
 
-        // 2. Kiểm tra Dialog thông báo chặn từ Server (nếu Server hiện bảng OK báo không đủ điều kiện)
-        if (GameCanvas.currentDialog != null && CurrentState == AutoMapState.WaitingForMap)
-        {
-            StopWithError("Không thể vào map (bị khóa hoặc chưa đủ điều kiện)!");
-            return;
-        }
-
         if (capsuleTravelHandler.IsPending &&
             capsuleTravelHandler.Process(targetMapId, FindRoute))
         {
@@ -293,7 +253,7 @@ public partial class AutoMap
             return;
         }
 
-        // 3. Bộ đếm chống lặp vô hạn trước khi thực hiện stepMap
+        // Chỉ kiểm tra duy nhất số lần thử vượt quá MaxStepRetries (có chờ RetryCooldown mỗi lượt)
         if (route.Count > 0)
         {
             int nextMap = route[0].nextMapId;
@@ -301,16 +261,20 @@ public partial class AutoMap
             {
                 lastAttemptedNextMapId = nextMap;
                 currentStepAttempts = 0;
-                currentStepStartTime = Time.realtimeSinceStartup;
+                nextRetryCheckTime = Time.realtimeSinceStartup + RetryCooldown;
             }
 
             if (CurrentState == AutoMapState.WaitingForMap)
             {
+                if (Time.realtimeSinceStartup < nextRetryCheckTime)
+                    return;
+
                 currentStepAttempts++;
-                if (currentStepAttempts > MaxStepRetries ||
-                    (Time.realtimeSinceStartup - currentStepStartTime) > MaxStepDuration)
+                nextRetryCheckTime = Time.realtimeSinceStartup + RetryCooldown;
+
+                if (currentStepAttempts >= MaxStepRetries)
                 {
-                    StopWithError("Không thể sang map " + nextMap + " (chưa đủ sức mạnh/nhiệm vụ hoặc map đang khóa)!");
+                    StopWithError("Không thể sang map " + nextMap + " sau " + MaxStepRetries + " lần thử!");
                     return;
                 }
             }

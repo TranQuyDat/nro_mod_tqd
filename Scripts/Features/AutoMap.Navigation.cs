@@ -42,7 +42,7 @@ public partial class AutoMap
     {
         if (edgeIndex < 0 || edgeIndex >= route.Count)
             return;
-
+        
         if (route[edgeIndex].type == 0)
             HandleWaypoint(route[edgeIndex].x, route[edgeIndex].y);
         else if (route[edgeIndex].type == 1)

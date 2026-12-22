@@ -1,31 +1,39 @@
 internal static partial class InventoryMod
 {
-    // Kiểm tra xem Panel hiện tại có đang mở đúng tab Hành trang (type == 0, tab == 1) của mod hay không
+    // Kiểm tra xem Panel hiện tại có đang mở đúng tab Hành trang của mod hay không
     internal static bool IsActive(Panel panel)
     {
-        return panel != null && panel == activePanel && panel.isShow &&
-               panel.type == 0 && panel.currentTabIndex == 1;
+        if (panel == null || !panel.isShow)
+            return false;
+
+        if (panel == GameCanvas.panel)
+            return (panel.type == Panel.TYPE_MAIN && panel.currentTabIndex == 1)
+                || (panel.type == Panel.TYPE_GIAODICH && panel.currentTabIndex == 0);
+
+        if (panel == GameCanvas.panel2)
+            return panel.type == Panel.TYPE_BODY
+                || panel.type == Panel.TYPE_SHOP
+                || panel.type == Panel.TYPE_BOX;
+
+        return false;
     }
 
     // Xử lý toàn bộ sự kiện click/chạm chuột trên giao diện Hành trang mod
     internal static bool HandleInput(Panel panel)
     {
-        // Nếu không phải tab Hành trang của mod thì xóa chọn và nhường quyền điều khiển cho game
         if (!IsActive(panel))
         {
             ClearCurrentSelection(panel);
             return false;
         }
 
-        // Bỏ qua nếu đang mở menu lựa chọn (Sử dụng/Vứt...), hộp thoại xác nhận, hoặc khung chi tiết item
-        if (GameCanvas.menu != null && GameCanvas.menu.showMenu)
+        // Bỏ qua nếu đang mở menu lựa chọn, hộp thoại xác nhận, hoặc khung chi tiết item
+        if ((GameCanvas.menu != null && GameCanvas.menu.showMenu) ||
+            GameCanvas.currentDialog != null ||
+            IsDescriptionOpen(panel))
+        {
             return false;
-
-        if (GameCanvas.currentDialog != null)
-            return false;
-
-        if (IsDescriptionOpen(panel))
-            return false;
+        }
 
         // Chỉ xử lý hành động bấm khi người chơi vừa nhả chuột
         if (!GameCanvas.isPointerJustRelease)
@@ -45,13 +53,12 @@ internal static partial class InventoryMod
         if (IsInsideItemDescription(panel, px, py))
             return false;
 
-        // Ưu tiên kiểm tra nút "Sắp xếp" nằm ở góc trên bên phải trước tiên
-        if (TryHandleSortButton(panel, px, py))
+        // Kiểm tra nút "Sắp xếp" (bỏ qua khi ở trong Giao dịch)
+        if (panel.type != Panel.TYPE_GIAODICH && TryHandleSortButton(panel, px, py))
             return true;
 
-        // Nhả chuột ở thanh Tab phía trên (y < yScroll) -> trả về false để game tự chuyển sang Tab Bản đồ, Kỹ năng, Bang hội...
-        int contentTopScreen = GetScreenY(panel, panel.yScroll);
-        if (py < contentTopScreen)
+        // Nhả chuột ở thanh Tab phía trên (y < yScroll) -> nhường quyền chuyển tab cho game
+        if (py < GetScreenY(panel, panel.yScroll))
             return false;
 
         // Xử lý chọn ô trên lưới Trang bị mặc (Body) hoặc lưới Túi đồ (Bag)
@@ -76,7 +83,6 @@ internal static partial class InventoryMod
             bool overGrid = GameCanvas.px >= left && GameCanvas.px < left + panel.wScroll &&
                             GameCanvas.py >= top && GameCanvas.py < top + height;
 
-            // Bắt đầu nhấn chuột trong vùng lưới Túi đồ -> lưu tọa độ và vị trí cuộn ban đầu
             if (!pointerTracking && overGrid)
             {
                 pointerTracking = true;
@@ -84,7 +90,6 @@ internal static partial class InventoryMod
                 pointerStartY = GameCanvas.py;
                 pointerStartScroll = panel.cmy;
             }
-            // Nếu di chuyển chuột quá 5px hoặc khung hình đã cuộn -> đánh dấu là đang kéo (drag)
             else if (pointerTracking &&
                      (System.Math.Abs(GameCanvas.py - pointerStartY) > 5 ||
                       panel.cmy != pointerStartScroll))
@@ -98,7 +103,7 @@ internal static partial class InventoryMod
         }
     }
 
-    // Chặn sự kiện kéo chuột trong vùng Trang bị đang mặc (Body) để không làm trôi thanh cuộn của Túi đồ phía dưới
+    // Chặn sự kiện kéo chuột trong vùng Trang bị đang mặc (Body) để không làm trôi thanh cuộn Túi đồ
     internal static bool CaptureEquipmentPointer(Panel panel)
     {
         if (!IsActive(panel) || IsDescriptionOpen(panel))
@@ -112,7 +117,6 @@ internal static partial class InventoryMod
         {
             if (GameCanvas.isPointerDown)
             {
-                // Đánh dấu là kéo chuột nếu di chuyển quá 5px trong vùng đồ mặc
                 if (System.Math.Abs(GameCanvas.px - equipmentPointerStartX) > 5 ||
                     System.Math.Abs(GameCanvas.py - equipmentPointerStartY) > 5)
                 {
@@ -121,7 +125,6 @@ internal static partial class InventoryMod
                 return true;
             }
 
-            // Khi nhả chuột: nếu trước đó là thao tác kéo thì nuốt sự kiện luôn, không mở menu đồ mặc
             equipmentPointerDown = false;
             if (equipmentPointerDragged)
             {
@@ -132,7 +135,6 @@ internal static partial class InventoryMod
             return false;
         }
 
-        // Bắt đầu nhấn chuột trong vùng lưới Trang bị mặc
         if (!GameCanvas.isPointerDown || !IsInEquipmentArea(panel, GameCanvas.px, GameCanvas.py))
             return false;
 
@@ -144,7 +146,7 @@ internal static partial class InventoryMod
         return true;
     }
 
-    // Xử lý khi người chơi bấm vào nút "Sắp xếp" (gửi gói tin -36 lên Server để dồn túi đồ)
+    // Xử lý khi người chơi bấm vào nút "Sắp xếp"
     private static bool TryHandleSortButton(Panel panel, int px, int py)
     {
         int buttonX = GetScreenX(panel, panel.xScroll + panel.wScroll - ButtonWidth - 4);
@@ -152,7 +154,7 @@ internal static partial class InventoryMod
         if (!Res.inRect(buttonX, buttonY, ButtonWidth, ButtonHeight, px, py))
             return false;
 
-        Service.gI().getBag(0); // Gửi yêu cầu sắp xếp hành trang lên Server
+        Service.gI().getBag(0);
         ClearCurrentSelection(panel);
         panel.cmy = 0;
         panel.cmtoY = 0;
@@ -166,6 +168,9 @@ internal static partial class InventoryMod
     // Xử lý click vào các ô Trang bị đang mặc trên người (Body)
     private static bool TryHandleBodyGrid(Panel panel, int px, int py)
     {
+        if (panel.type == Panel.TYPE_GIAODICH)
+            return false;
+
         int gridLeft = GetScreenX(panel, panel.xScroll);
         int contentTop = GetScreenY(panel, panel.yScroll + 21);
         int bagGridTop = GetScreenY(panel, GetBagGridTop(panel));
@@ -178,7 +183,7 @@ internal static partial class InventoryMod
         return CommitSelection(panel, index, false, item);
     }
 
-    // Xử lý click vào các ô vật phẩm trong Túi đồ (Bag, có tính bù vị trí cuộn panel.cmy)
+    // Xử lý click vào các ô vật phẩm trong Túi đồ (tính theo đúng tọa độ từng ô đang hiển thị sau khi cuộn)
     private static bool TryHandleBagGrid(Panel panel, int px, int py)
     {
         int gridLeft = GetScreenX(panel, panel.xScroll);
@@ -187,22 +192,37 @@ internal static partial class InventoryMod
         if (!Res.inRect(gridLeft, gridTop, panel.wScroll, viewportHeight, px, py))
             return false;
 
-        int cellSize = GetCellSize(panel);
-        int column = (px - gridLeft) / cellSize;
-        int row = (py - gridTop + panel.cmy) / cellSize;
-        if (column < 0 || column >= GridColumns || row < 0)
+        Item[] bag = GetBag();
+        if (bag == null || bag.Length == 0)
         {
             ConsumePointer(panel);
             return true;
         }
 
-        int index = row * GridColumns + column;
-        Item[] bag = GetBag();
-        Item item = (bag != null && index < bag.Length) ? bag[index] : null;
-        return CommitSelection(panel, index, true, item);
+        int cellSize = GetCellSize(panel);
+        for (int i = 0; i < bag.Length; i++)
+        {
+            int cellX = gridLeft + (i % GridColumns) * cellSize;
+            int cellY = gridTop + (i / GridColumns) * cellSize - panel.cmy;
+
+            // Bỏ qua các ô đã trượt ra khỏi khung nhìn
+            if (cellY + cellSize <= gridTop || cellY >= gridTop + viewportHeight)
+                continue;
+
+            if (px >= cellX && px < cellX + cellSize &&
+                py >= cellY && py < cellY + cellSize)
+            {
+                return CommitSelection(panel, i, true, bag[i]);
+            }
+        }
+
+        // Click vào khoảng trống bên dưới -> hủy chọn
+        ClearCurrentSelection(panel);
+        ConsumePointer(panel);
+        return true;
     }
 
-    // Xác nhận chọn vật phẩm, phát âm thanh click và mở menu chức năng (Sử dụng / Tháo / Vứt...)
+    // Xác nhận chọn vật phẩm và mở đúng menu chức năng theo từng loại màn hình
     private static bool CommitSelection(Panel panel, int index, bool isBag, Item item)
     {
         ConsumePointer(panel);
@@ -215,7 +235,12 @@ internal static partial class InventoryMod
 
         SetCurrentSelection(panel, index, isBag, item);
         SoundMn.gI().panelClick();
-        panel.doFireInventory();
+
+        int mainType = GameCanvas.panel != null ? GameCanvas.panel.type : panel.type;
+        if (mainType == Panel.TYPE_BOX)
+            panel.doFireBox();
+        else
+            panel.doFireInventory();
 
         return true;
     }

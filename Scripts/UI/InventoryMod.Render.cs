@@ -2,6 +2,10 @@ using UnityEngine;
 
 internal static partial class InventoryMod
 {
+    private static GUIStyle IdShadowStyle;
+    private static GUIStyle IdTextStyle;
+
+
     // Vẽ nút "Sắp xếp" ở góc trên cùng bên phải của khung Hành trang
     private static void DrawSortButton(Panel panel, mGraphics graphics)
     {
@@ -64,7 +68,7 @@ internal static partial class InventoryMod
         graphics.setClip(0, 0, GameCanvas.w, GameCanvas.h);
         DrawSortButton(panel, graphics);
     }
-
+ 
     // Vẽ danh sách các ô vật phẩm theo dạng lưới (GridColumns cột), hỗ trợ tô sáng ô đang chọn, icon, ID và số lượng
     private static void DrawItems(mGraphics graphics, Panel panel, Item[] items, int top, bool isBag)
     {
@@ -104,6 +108,9 @@ internal static partial class InventoryMod
     // Vẽ chuỗi "[ID]" của vật phẩm kèm bóng đổ nhẹ để dễ nhìn trên mọi nền icon
     private static void DrawItemId(mGraphics graphics, Item item, int x, int y)
     {
+
+        if (IdShadowStyle == null) IdShadowStyle = CreateIdStyle(new Color(1f, 1f, 1f, 0.9f));
+        if (IdTextStyle == null) IdTextStyle = CreateIdStyle(new Color(0.16f, 0.12f, 0.08f, 1f));
         int itemId = item.template.id;
         if (!ItemIdLabels.TryGetValue(itemId, out string id))
             ItemIdLabels[itemId] = id = "[" + itemId + "]";
