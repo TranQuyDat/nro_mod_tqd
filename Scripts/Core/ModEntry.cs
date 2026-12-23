@@ -41,8 +41,8 @@ class ModEntry : BaseUnityPlugin
         menu.Initialize();
         actionManager.Init();
 
-        PacketDispatcher dispatcher = PacketDispatcher.gI();
-        dispatcher.RawSend = SessionSendPatch.SendOriginal;
+        PacketGovernor packetGovernor = PacketGovernor.gI();
+        packetGovernor.RawSend = SessionSendPatch.SendOriginal;
 
         harmony = new Harmony("com.dragonboy.mod");
         harmony.PatchAll();
@@ -73,8 +73,8 @@ class ModEntry : BaseUnityPlugin
         {
             Debug.LogError("[ModEntry] Update dispatch failed: " + exception);
         }
+        PacketGovernor.gI().Update();
 
-        PacketDispatcher.gI().Tick();
     }
 
     private void LateUpdate()
@@ -131,9 +131,9 @@ class ModEntry : BaseUnityPlugin
         if (harmony != null)
             harmony.UnpatchSelf();
 
-        PacketDispatcher dispatcher = PacketDispatcher.gI();
-        dispatcher.Clear();
-        dispatcher.RawSend = null;
+        PacketGovernor packetGovernor = PacketGovernor.gI();
+        packetGovernor.Clear();
+        packetGovernor.RawSend = null;
 
         if (Instance == this)
             Instance = null;

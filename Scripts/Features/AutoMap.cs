@@ -20,7 +20,7 @@ public partial class AutoMap
     private bool initialized;
 
     // --- BIẾN CHỐNG LẶP VÔ HẠN (CHỈ DỪNG KHI QUÁ MaxStepRetries) ---
-    private const int MaxStepRetries = 3;
+    private const int MaxStepRetries = 20;
     private const float RetryCooldown = 2.0f; // Chờ tối thiểu 2 giây giữa mỗi lần thử chuyển map
     private int currentStepAttempts;
     private int lastAttemptedNextMapId = -1;
@@ -116,13 +116,6 @@ public partial class AutoMap
                 character.isTeleport = false;
                 character.isHide = false;
                 character.statusMe = Char.A_STAND;
-
-                GameScr.cmtoX = character.cx - GameScr.gW2;
-                GameScr.cmtoY = character.cy - GameScr.gH23;
-                GameScr.cmx = GameScr.cmtoX;
-                GameScr.cmy = GameScr.cmtoY;
-                GameScr.cmvx = 0;
-                GameScr.cmvy = 0;
             }
         }
 
